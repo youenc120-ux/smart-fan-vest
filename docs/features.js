@@ -22,6 +22,7 @@
 
   // ---------- 喝水提醒 ----------
   $('hydrateBtn').addEventListener('click', async () => {
+    if ($('hydrateAlert').dataset.drain !== undefined) return;  // 正在收起，避免連按
     await window.FVMotion.drain($('hydrateAlert'));
     state.extra.flags &= ~X.HYDRATE;  // 任何控制指令都會讓韌體清除提醒
     render();

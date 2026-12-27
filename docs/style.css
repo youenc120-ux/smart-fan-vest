@@ -99,7 +99,9 @@ main > .notice { animation: rise .6s var(--out); }
 
 /* ---- 警示：未確認時整頁變紅，確認後縮成一條 ---- */
 .alert { position: relative; overflow: hidden; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 16px 18px; border-radius: 14px; animation: rise .9s var(--out); }
-.alert > * { position: relative; }
+/* 裝飾（水波、擴散圈）永遠在內容下面，而且不接收點擊 */
+.alert > * { position: relative; z-index: 1; }
+.alert::before, .alert::after { z-index: 0; pointer-events: none; }
 .alert svg { width: 24px; height: 24px; }
 .alert p { margin: 0; }
 .alert-title { font-size: 17px; font-weight: 600; }
