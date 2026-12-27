@@ -15,21 +15,27 @@
       t.tabIndex = on ? 0 : -1;
       if (on && focus) t.focus();
     }
+    tabs[0].parentElement.style.setProperty('--tab', tabs.findIndex(t => t.dataset.tab === id));
     for (const v of views) v.hidden = v.dataset.view !== id;
     store.set(id);
   }
 
+  const at = () => tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
+  const go = (i, focus) => {  // 往右的分頁從右邊滑進來，往左則相反
+    const from = at();
+    if (i !== from) window.FVMotion.swap(() => { show(tabs[i].dataset.tab, focus); window.scrollTo({ top: 0, behavior: 'instant' }); }, i > from ? 'next' : 'back');
+  };
+
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => {
-      const same = t.getAttribute('aria-selected') === 'true';
-      show(t.dataset.tab);
-      window.scrollTo({ top: 0, behavior: same ? 'smooth' : 'instant' });
+      if (i === at()) window.scrollTo({ top: 0, behavior: 'smooth' });
+      else go(i);
     });
     t.addEventListener('keydown', e => {
       const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       if (!d) return;
       e.preventDefault();
-      show(tabs[(i + d + tabs.length) % tabs.length].dataset.tab, true);
+      go((i + d + tabs.length) % tabs.length, true);
     });
   });
 

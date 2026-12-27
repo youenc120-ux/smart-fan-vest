@@ -359,13 +359,15 @@
   // ---------- 事件 ----------
   ui.connectBtn.addEventListener('click', connect);
   ui.disconnectBtn.addEventListener('click', disconnect);
-  ui.modeAuto.addEventListener('click', () => { state.auto = true; render(); sendControl(); });
+  ui.modeAuto.addEventListener('click', () => { state.auto = true; stage.sweep(); render(); sendControl(); });
   ui.modeManual.addEventListener('click', () => { state.auto = false; render(); sendControl(); });
   document.getElementById('hrMuteBtn').addEventListener('click', () => ui.muteBtn.click());
   ui.muteBtn.addEventListener('click', () => {
-    window.FV.acknowledge();
-    state.flags |= FLAG.MUTED;  // 送出任何控制指令，韌體都會把目前的警示視為已確認
-    render();
+    window.FVMotion.swap(() => {  // 整頁紅色縮成一條
+      window.FV.acknowledge();
+      state.flags |= FLAG.MUTED;  // 送出任何控制指令，韌體都會把目前的警示視為已確認
+      render();
+    });
     sendControl();
   });
 
@@ -410,20 +412,20 @@
     });
     slider.addEventListener('change', endAdjust);
   }
-  const vestSvg = ui.vest.querySelector('svg');
+  const grip = document.getElementById('grip'), { stage } = window.FV;
   let touch = null;
-  vestSvg.addEventListener('pointerdown', e => {
+  grip.addEventListener('pointerdown', e => {
     if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
-    const box = vestSvg.getBoundingClientRect();
+    const box = ui.vest.getBoundingClientRect();
     const zone = (e.clientY - box.top) / box.height < .645 ? 'upper' : 'lower';
     touch = { id: e.pointerId, y: e.clientY, zone, from: shown(zone), range: box.height * .55, nudge: e.target.closest('[data-nudge]'), moved: false };
-    vestSvg.setPointerCapture(e.pointerId);
+    grip.setPointerCapture(e.pointerId);
   });
-  vestSvg.addEventListener('pointermove', e => {
+  grip.addEventListener('pointermove', e => {
     if (!touch || e.pointerId !== touch.id) return;
     const dy = touch.y - e.clientY;
     if (!touch.moved && Math.abs(dy) < 8) return;
-    if (!touch.moved) { touch.moved = true; ui.vest.dataset.drag = touch.zone; beginAdjust(); }
+    if (!touch.moved) { touch.moved = true; ui.vest.dataset.drag = touch.zone; stage.select(touch.zone); beginAdjust(); }
     setZone(touch.zone, touch.from + dy / touch.range * 100);
   });
   const release = e => {
@@ -431,6 +433,7 @@
     const { moved, nudge, from } = touch;
     touch = null;
     delete ui.vest.dataset.drag;
+    stage.select(null);
     if (moved) { endAdjust(); return; }
     if (!nudge || e.type !== 'pointerup') return;
     const by = Number(nudge.dataset.by), dmin = state.cfg.dmin;
@@ -438,8 +441,8 @@
     setZone(nudge.dataset.nudge, by > 0 && from < dmin ? dmin : by < 0 && from <= dmin ? 0 : from + by);
     endAdjust();
   };
-  vestSvg.addEventListener('pointerup', release);
-  vestSvg.addEventListener('pointercancel', release);
+  grip.addEventListener('pointerup', release);
+  grip.addEventListener('pointercancel', release);
   ui.setBoost.addEventListener('input', () => { ui.outBoost.textContent = ui.setBoost.value + '%'; sliderFill(ui.setBoost); });
   ui.settingsForm.addEventListener('submit', saveSettings);
 

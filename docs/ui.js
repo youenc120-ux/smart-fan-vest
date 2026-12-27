@@ -4,7 +4,7 @@ window.FV = (() => {
   const t = (key, vars) => window.I18N.t(key, vars);
   const ids = ['langBtn', 'link', 'linkText', 'connectPanel', 'connectText', 'connectBtn', 'connectBtnText', 'unsupported',
     'connectError', 'connectErrorText', 'heatAlert', 'heatAlertTitle', 'heatAlertText', 'muteBtn', 'temp',
-    'say', 'vest', 'homeBatt', 'pctUpper', 'pctLower', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
+    'say', 'vest', 'ecg', 'scale', 'homeBatt', 'pctUpper', 'pctLower', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
     'modeAuto', 'modeManual', 'sliderUpper', 'sliderLower',
     'battPct', 'battFill', 'amps', 'volts', 'watts', 'usage', 'powerGrid', 'powerNote', 'overcurrent',
     'overcurrentText', 'fanLow', 'fanLowText', 'lowBatt', 'lowBattText', 'historyChart', 'hrChart', 'historyNote',
@@ -32,6 +32,9 @@ window.FV = (() => {
     history: [],  // 最近 10 分鐘：{ t, temp, feels, pct }
     log: [],      // 連線後的完整紀錄（匯出 CSV 用，最多 2 小時）
   };
+  const { roll } = window.FVMotion;
+  const stage = window.VestStage(ui.vest, $('vestGl'), $('vestAir'));  // 會充氣的立體背心
+  const beat = window.FVMotion.heartbeat(ui.ecg);
   const hooks = [];  // features.js 的額外繪製
 
   const live = () => state.link === 'connected';
@@ -142,6 +145,8 @@ window.FV = (() => {
     const line = key => h.filter(p => p[key] !== null).map(p => `${tx(p.t)},${ty(p[key])}`).join(' ');
     el('polyline', { class: 'h-feels', points: line('feels') }, svg);
     el('polyline', { class: 'h-temp', points: line('temp') }, svg);
+    const end = h[h.length - 1];
+    if (end.feels !== null) el('circle', { class: 'h-now', cx: tx(end.t), cy: ty(end.feels), r: 4, fill: 'var(--hot)' }, svg);
   }
 
   // 心率圖：和上面的溫度圖共用時間軸
@@ -169,6 +174,8 @@ window.FV = (() => {
     const flush = () => { if (seg.length > 1) el('polyline', { class: 'h-hr', points: seg.join(' ') }, svg); seg = []; };
     for (const p of h) { if (p.bpm) seg.push(tx(p.t) + ',' + ty(p.bpm)); else flush(); }
     flush();
+    const end = h[h.length - 1];
+    if (end.bpm) el('circle', { class: 'h-now', cx: tx(end.t), cy: ty(end.bpm), r: 4, fill: 'var(--peak)' }, svg);
   }
 
   // ---------- 主畫面 ----------
@@ -194,25 +201,6 @@ window.FV = (() => {
     if (opening) button.focus({ preventScroll: true });
   }
 
-  // 扇葉轉速跟著實際風量；看不到背心或沒在轉就停下來省電
-  const spin = { upper: { a: 0, v: 0 }, lower: { a: 0, v: 0 } };
-  const blades = [...ui.vest.querySelectorAll('[data-spin]')];
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let raf = 0, last = 0;
-  function tick(now) {
-    const dt = Math.min((now - last) / 1000, .05);
-    last = now;
-    let moving = false;
-    for (const z in spin) {
-      const target = live() ? zonePct(z) * 6 : 0;
-      spin[z].v += (target - spin[z].v) * Math.min(1, dt * 3);
-      if (spin[z].v < 1 && !target) spin[z].v = 0; else moving = true;
-      spin[z].a = (spin[z].a + spin[z].v * dt) % 360;
-    }
-    for (const b of blades) b.setAttribute('transform', `rotate(${spin[b.dataset.spin].a.toFixed(1)})`);
-    raf = moving && ui.vest.offsetParent && !still.matches ? requestAnimationFrame(tick) : 0;
-  }
-  function wakeFans() { if (!raf && ui.vest.offsetParent && !still.matches) { last = performance.now(); raf = requestAnimationFrame(tick); } }
 
   // 這一區現在的風量：拖動時先顯示手指選的值，其他時候顯示背心回報的實際值
   function zonePct(z) {
@@ -236,7 +224,8 @@ window.FV = (() => {
 
   function render() {
     const on = live(), s = state, f = s.flags;
-    ui.link.dataset.state = s.link;
+    const root = document.documentElement;
+    ui.link.dataset.state = root.dataset.link = s.link;
     ui.linkText.textContent = t(LINK_KEY[s.link]);
     ui.connectPanel.hidden = on;
     ui.disconnectBtn.hidden = !on;
@@ -245,9 +234,21 @@ window.FV = (() => {
 
     const lv = level(on ? ctrlTemp() : null);
     const pct = on ? Math.max(zonePct('upper'), zonePct('lower')) : 0;
-    document.documentElement.style.setProperty('--tc', lv.color);
-    ui.temp.textContent = on && s.temp !== null ? fmt1(s.temp) : '—';
-    ui.say.textContent = sayText(on, pct);
+    root.style.setProperty('--tc', lv.color);
+    root.dataset.level = lv.id;
+    roll(ui.temp, on && s.temp !== null ? fmt1(s.temp) : '—');
+    const say = sayText(on, pct);
+    if (ui.say.textContent !== say) {  // 狀況改變時重播淡入
+      ui.say.textContent = say;
+      ui.say.classList.remove('fresh'); void ui.say.offsetWidth; ui.say.classList.add('fresh');
+    }
+    // 刻度尺：現在的溫度落在「開始送風、全速、中暑警示」之間的哪裡
+    const lo = Math.min(20, s.set.t1 - 4), hi = Math.max(s.set.heat + 5, 45), pos = v => Math.min(100, Math.max(0, (v - lo) / (hi - lo) * 100));
+    ui.scale.style.setProperty('--at', on && ctrlTemp() !== null ? pos(ctrlTemp()) : 0);
+    for (const m of ui.scale.querySelectorAll('[data-at]')) { m.style.left = pos(s.set[m.dataset.at]) + '%'; m.textContent = Math.round(s.set[m.dataset.at]) + '°'; }
+    stage.light(...({ cool: [.50, .66, .78], warm: [.92, .74, .44], hot: [1, .56, .30], peak: [1, .36, .24] }[lv.id] || [.55, .58, .6]));
+    stage.set(on, on ? zonePct('upper') : 0, on ? zonePct('lower') : 0);
+    beat(on && s.extra.hrState === 3 ? s.extra.bpm : 0);
     ui.vest.toggleAttribute('data-off', !on);
     ui.pctUpper.textContent = on && s.upper !== null ? zonePct('upper') : '—';
     ui.pctLower.textContent = on && s.lower !== null ? zonePct('lower') : '—';
@@ -258,7 +259,7 @@ window.FV = (() => {
     ui.sensorErrorText.textContent = t('sensorError', { fail: s.cfg.fail });
     ui.hint.hidden = !on;
     ui.hint.textContent = s.auto ? t('hintAuto', { basis: basisText(), t1: s.set.t1, t2: s.set.t2 }) : t('hintManual', { dmin: s.cfg.dmin });
-    wakeFans();
+
 
     // 中暑警示
     updateAck();
@@ -268,7 +269,7 @@ window.FV = (() => {
     ui.heatAlertText.textContent = t(strain ? 'strainText' : 'heatText');
     showAlert(ui.heatAlert, ui.muteBtn, alertsOn().heat, ack.heat);
     const urgent = (alertsOn().heat && !ack.heat) || (alertsOn().hr && !ack.hr);
-    document.querySelector('meta[name="theme-color"]').content = urgent ? '#c4001d' : '#fbfcf8';
+    document.querySelector('meta[name="theme-color"]').content = urgent ? '#9c1220' : '#e4e5e5';
 
     // 控制
     ui.modeAuto.disabled = ui.modeManual.disabled = !on;
@@ -319,5 +320,5 @@ window.FV = (() => {
     hooks.forEach(fn => fn.fillSettings && fn.fillSettings());
   }
 
-  return { ui, state, FLAG, ack, alertsOn, acknowledge, showAlert, render, buildCurve, pushHistory, fillSettingsForm, sliderFill, fmt1, hooks, el, $ };
+  return { ui, state, FLAG, stage, ack, alertsOn, acknowledge, showAlert, render, buildCurve, pushHistory, fillSettingsForm, sliderFill, fmt1, hooks, el, $ };
 })();

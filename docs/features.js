@@ -15,12 +15,14 @@
   const profileBtns = [...document.querySelectorAll('#profiles button')];
   profileBtns.forEach(b => b.addEventListener('click', () => {
     state.extra.profile = Number(b.dataset.profile);
+    window.FV.stage.sweep();
     render();
     send(Number(b.dataset.profile));
   }));
 
   // ---------- 喝水提醒 ----------
-  $('hydrateBtn').addEventListener('click', () => {
+  $('hydrateBtn').addEventListener('click', async () => {
+    await window.FVMotion.drain($('hydrateAlert'));
     state.extra.flags &= ~X.HYDRATE;  // 任何控制指令都會讓韌體清除提醒
     render();
     send(255);
@@ -169,10 +171,10 @@
     // 一直顯示在最上方的即時讀數旁；沒有讀值時在下方說明原因
     const st = !on ? null : !x.has || x.hrState === null ? 'old' : x.hrState;
     const live = st === 3;
-    $('hrNow').textContent = live ? x.bpm : '—';
+    window.FVMotion.roll($('hrNow'), live ? String(x.bpm) : '—');
     $('hrPeakVal').textContent = on && x.hrPeak ? t('hrPeakShort', { bpm: x.hrPeak }) : '';
     $('hrIcon').classList.toggle('beat', live);
-    if (live) $('hrIcon').style.setProperty('--hr-period', (60 / x.bpm).toFixed(2) + 's');
+    if (live) document.documentElement.style.setProperty('--hr-period', (60 / x.bpm).toFixed(2) + 's');
     $('hrNow').closest('.pulse').classList.toggle('alert-hr', live && x.bpm >= s.set.hrHigh);
     const why = { old: 'hrOldFw', 0: 'hrNoSensor', 1: 'hrNoContact', 2: 'hrMeasuring' }[st]
       || (live && (x.flags & 0x80) ? 'hrBoosting' : null);

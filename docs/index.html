@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>風扇背心控制</title>
 <meta name="description" content="用手機藍牙控制溫控風扇背心：即時溫濕度、體感溫度、分區風速、電源與中暑警示。">
-<meta name="theme-color" content="#fbfcf8">
+<meta name="theme-color" content="#e4e5e5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@500;600;700&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=16">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..600&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <header class="bar">
   <div class="bar-inner">
     <h1 class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2.8Q16 7.6 21 2.8L26 4.8Q26.4 11 29.5 13.8V28.4Q16 31 2.5 28.4V13.8Q5.6 11 6 4.8Z" fill="#d8f000" stroke="#15201a" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="19" r="7.6" fill="#15201a"/><path transform="rotate(0 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="#d8f000"/><path transform="rotate(120 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="#d8f000"/><path transform="rotate(240 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="#d8f000"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2.8Q16 7.6 21 2.8L26 4.8Q26.4 11 29.5 13.8V28.4Q16 31 2.5 28.4V13.8Q5.6 11 6 4.8Z" fill="#111315" stroke="none" stroke-linejoin="round"/><circle cx="16" cy="19" r="7.6" fill="#eceded"/><path transform="rotate(0 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="#111315"/><path transform="rotate(120 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="#111315"/><path transform="rotate(240 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="#111315"/></svg>
       <span data-i18n="brand">風扇背心</span>
     </h1>
     <button class="lang" id="langBtn" type="button" data-i18n="langBtn" data-i18n-aria="langLabel">EN</button>
@@ -76,43 +76,22 @@
   <div class="view" id="view-home" data-view="home" role="tabpanel" aria-labelledby="tab-home">
     <section class="now" data-i18n-aria="readings" aria-label="即時讀數">
       <p class="big"><span id="temp">—</span><span class="unit">°C</span></p>
-      <div class="pulse"><p class="pulse-label"><svg class="hr-icon" id="hrIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg><span data-i18n="hrTitle">心率</span></p><p><b id="hrNow">—</b><span class="p-unit">bpm</span></p></div>
+      <div class="pulse"><p class="pulse-label"><svg class="hr-icon" id="hrIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg><span data-i18n="hrTitle">心率</span></p><canvas id="ecg" aria-hidden="true"></canvas><p><b id="hrNow">—</b><span class="p-unit">bpm</span></p></div>
       <p class="say" id="say"></p>
+      <div class="scale" id="scale" aria-hidden="true"><i class="scale-run"></i><b class="scale-at"></b><span data-at="t1"></span><span data-at="t2"></span><span data-at="heat"></span></div>
       <p class="slider-note" id="hrNote" hidden></p>
     </section>
 
     <div class="vest" id="vest" data-off>
       <input type="range" id="sliderUpper" min="0" max="100" step="5" value="50" disabled data-i18n-aria="upperSpeed" aria-label="上方風速">
       <input type="range" id="sliderLower" min="0" max="100" step="5" value="50" disabled data-i18n-aria="lowerSpeed" aria-label="下方風速">
-      <svg viewBox="22 6 296 372" aria-hidden="true">
-        <path class="cloth" d="M118 14Q170 56 222 14L266 30Q270 84 306 112V354Q170 376 34 354V112Q70 84 74 30Z"/>
-        <clipPath id="clothClip"><path d="M118 14Q170 56 222 14L266 30Q270 84 306 112V354Q170 376 34 354V112Q70 84 74 30Z"/></clipPath>
-        <g clip-path="url(#clothClip)">
-        <path class="tape" d="M90 24L110 17V104H90ZM250 24L230 17V104H250Z"/>
-        <path class="tape" d="M20 102Q170 114 320 102V119Q170 131 20 119Z"/>
-        <path class="tape" d="M20 236Q170 250 320 236V253Q170 267 20 253Z"/>
-        </g>
-        <path class="cloth-edge" d="M118 14Q170 56 222 14L266 30Q270 84 306 112V354Q170 376 34 354V112Q70 84 74 30Z"/>
-        <path class="binding" d="M117 22Q170 64 223 22"/>
-        <path class="zone-focus upper" d="M40 126Q170 136 300 126V232Q170 244 40 232Z"/>
-        <path class="zone-focus lower" d="M40 260Q170 272 300 260V340Q170 361 40 340Z"/>
-        <g transform="translate(84 180)"><circle class="housing" r="42"/><g data-spin="upper"><path class="blade" transform="rotate(0.0)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(51.4)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(102.9)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(154.3)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(205.7)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(257.1)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(308.6)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/></g><circle class="guard" r="31"/><circle class="guard" r="20"/><circle class="housing" r="9"/></g>
-        <g transform="translate(256 180)"><circle class="housing" r="42"/><g data-spin="upper"><path class="blade" transform="rotate(0.0)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(51.4)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(102.9)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(154.3)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(205.7)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(257.1)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(308.6)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/></g><circle class="guard" r="31"/><circle class="guard" r="20"/><circle class="housing" r="9"/></g>
-        <g transform="translate(84 303)"><circle class="housing" r="42"/><g data-spin="lower"><path class="blade" transform="rotate(0.0)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(51.4)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(102.9)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(154.3)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(205.7)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(257.1)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(308.6)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/></g><circle class="guard" r="31"/><circle class="guard" r="20"/><circle class="housing" r="9"/></g>
-        <g transform="translate(256 303)"><circle class="housing" r="42"/><g data-spin="lower"><path class="blade" transform="rotate(0.0)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(51.4)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(102.9)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(154.3)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(205.7)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(257.1)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/><path class="blade" transform="rotate(308.6)" d="M0-9C10-16 15-27 8-36C-1-37-8-22 0-9Z"/></g><circle class="guard" r="31"/><circle class="guard" r="20"/><circle class="housing" r="9"/></g>
-        <g>
-          <g class="nudge" data-nudge="upper" data-by="10"><rect x="126" y="127" width="88" height="42"/><path d="M158 153l12-11 12 11"/></g>
-          <text class="zone-name" x="170" y="174" data-i18n="upperZone">上方</text>
-          <text class="zone-pct" x="170" y="210"><tspan id="pctUpper">—</tspan><tspan class="sign">%</tspan></text>
-          <g class="nudge" data-nudge="upper" data-by="-10"><rect x="126" y="213" width="88" height="38"/><path d="M158 224l12 11 12-11"/></g>
-        </g>
-        <g>
-          <g class="nudge" data-nudge="lower" data-by="10"><rect x="126" y="249" width="88" height="42"/><path d="M158 275l12-11 12 11"/></g>
-          <text class="zone-name" x="170" y="296" data-i18n="lowerZone">下方</text>
-          <text class="zone-pct" x="170" y="332"><tspan id="pctLower">—</tspan><tspan class="sign">%</tspan></text>
-          <g class="nudge" data-nudge="lower" data-by="-10"><rect x="126" y="335" width="88" height="38"/><path d="M158 346l12 11 12-11"/></g>
-        </g>
-      </svg>
+      <svg class="flat" viewBox="0 0 340 392" aria-hidden="true"><path d="M122 27C140 41 200 41 218 27L262 45C258 86 268 114 300 134L303 349Q303 361 290 363C222 371 118 371 50 363Q37 361 37 349L40 134C72 114 82 86 78 45Z"/></svg>
+      <canvas id="vestGl" aria-hidden="true"></canvas>
+      <canvas id="vestAir" aria-hidden="true"></canvas>
+      <div class="grip" id="grip" aria-hidden="true">
+        <div class="zone upper"><span class="nudge" data-nudge="upper" data-by="10"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></span><span data-i18n="upperZone">上方</span><strong><b id="pctUpper">—</b><small>%</small></strong><span class="nudge" data-nudge="upper" data-by="-10"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span></div>
+        <div class="zone lower"><span class="nudge" data-nudge="lower" data-by="10"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></span><span data-i18n="lowerZone">下方</span><strong><b id="pctLower">—</b><small>%</small></strong><span class="nudge" data-nudge="lower" data-by="-10"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span></div>
+      </div>
     </div>
 
     <dl class="facts">
@@ -255,10 +234,12 @@
     <button type="button" role="tab" id="tab-settings" data-tab="settings" aria-controls="view-settings" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><span data-i18n="navSettings">設定</span></button>
 </nav>
 
-<script src="i18n.js?v=16"></script>
-<script src="ui.js?v=16"></script>
-<script src="app.js?v=16"></script>
-<script src="features.js?v=16"></script>
-<script src="nav.js?v=16"></script>
+<script src="i18n.js?v=17"></script>
+<script src="motion.js?v=17"></script>
+<script src="vest.js?v=17"></script>
+<script src="ui.js?v=17"></script>
+<script src="app.js?v=17"></script>
+<script src="features.js?v=17"></script>
+<script src="nav.js?v=17"></script>
 </body>
 </html>
