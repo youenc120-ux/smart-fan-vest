@@ -33,7 +33,6 @@
   }
 
   // ---------- 畫面 ----------
-  const scene = window.Landscape($('scene'), { dim: true });
   function render() {
     const list = [...members.values()].sort((a, b) => risk(b) - risk(a) || (b.feels ?? 0) - (a.feels ?? 0));
     const box = $('members');
@@ -45,9 +44,6 @@
     $('sumDanger').textContent = live.filter(m => risk(m) === 3).length;
     const feels = live.map(m => m.feels).filter(v => v !== null);
     $('sumMax').textContent = feels.length ? Math.max(...feels).toFixed(1) : '—';
-    // 背景的太陽跟著隊上最高的體感溫度
-    const max = feels.length ? Math.max(...feels) : 0;
-    scene.set({ on: feels.length > 0, heat: (max - 23) / 17 });
     document.title = t('teamTitle');
   }
 

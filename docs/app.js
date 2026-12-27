@@ -404,17 +404,8 @@
         if (v === 0 || v === 100) M.limit(windOf(zone), v ? 1 : -1); else M.buzz('tick');
       }
     }
-    if (touch && touch.moved) showDial(zone, v);
     render();
   }
-  // 拖動時手指會蓋住滑桿上的數字，所以在天空上放大顯示
-  function showDial(zone, v) {
-    $id('dialName').textContent = t(zone + 'Zone');
-    $id('dialPct').textContent = v;
-    $id('dial').style.setProperty('--v', v / 100);
-    $id('dial').parentElement.dataset.dial = '';
-  }
-  const hideDial = () => { delete $id('dial').parentElement.dataset.dial; };
   // 調完後說明結果；若被上限壓低，直接講清楚實際會轉多少
   function resultText(zone) {
     const v = state[KEY[zone]], name = t(zone + 'Zone');
@@ -440,19 +431,19 @@
     slider.addEventListener('change', () => endAdjust(zone));
   }
   const { stage } = window.FV;
-  for (const el of ui.winds.children) {
+  for (const el of ui.winds.querySelectorAll('.wind')) {
     const zone = el.dataset.wind;
     el.addEventListener('pointerdown', e => {
       if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
       touch = { id: e.pointerId, x: e.clientX, from: shown(zone), range: el.clientWidth, nudge: e.target.closest('.nudge'), moved: false };
       el.setPointerCapture(e.pointerId);
-      stage.press(zone, e.clientX);
+      stage.press(zone);
       M.buzz('press');
     });
     el.addEventListener('pointermove', e => {
       if (!touch || e.pointerId !== touch.id) return;
       const dx = e.clientX - touch.x;
-      stage.press(zone, e.clientX);
+      stage.press(zone);
       if (!touch.moved && Math.abs(dx) < 8) return;
       if (!touch.moved) { touch.moved = true; el.classList.add('held'); stage.select(zone); beginAdjust(); }
       setZone(zone, touch.from + dx / touch.range * 100);
@@ -464,10 +455,9 @@
       el.classList.remove('held');
       stage.select(null);
       stage.lift();
-      hideDial();
       if (moved) { endAdjust(zone); return; }
       if (e.type !== 'pointerup') return;
-      if (!nudge) {  // 只碰一下：滑桿動一下，提示可以怎麼操作
+      if (!nudge) {  // 只碰一下：量條動一下，提示可以怎麼操作
         el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint');
         M.tell('info', t('fbHow'));
         return;

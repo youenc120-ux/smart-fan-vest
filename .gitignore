@@ -5,3 +5,5 @@ build/
 Thumbs.db
 video/
 design/
+tools/fan-render/out/
+__pycache__/

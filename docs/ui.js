@@ -33,13 +33,8 @@ window.FV = (() => {
     log: [],      // 連線後的完整紀錄（匯出 CSV 用，最多 2 小時）
   };
   const { roll } = window.FVMotion;
-  // 背景的山景：地面對齊風速滑桿，太陽在讀數下方活動
-  const pageY = (node, edge) => node.getBoundingClientRect()[edge] + scrollY;
-  const stage = window.Landscape($('scene'), {
-    winds: [...document.querySelectorAll('.wind')], watch: document.querySelector('main'),
-    anchor: () => (state.link === 'connected' ? ui.winds : ui.connectBtn),
-    top: () => (state.link === 'connected' ? pageY(ui.facts, 'bottom') : pageY(ui.connectText, 'bottom')),
-  });
+  // 首頁的兩顆風扇
+  const stage = window.Fans({ winds: ui.winds, hero: $('hero') });
   new ResizeObserver(e => document.documentElement.style.setProperty('--notes', (e[0].contentRect.height ? e[0].contentRect.height + 14 : 0) + 'px')).observe($('notices'));
   const beat = window.FVMotion.heartbeat(ui.ecg);
   const hooks = [];  // features.js 的額外繪製
@@ -249,16 +244,13 @@ window.FV = (() => {
       ui.say.textContent = say;
       ui.say.classList.remove('fresh'); void ui.say.offsetWidth; ui.say.classList.add('fresh');
     }
-    // 太陽高度：從「開始送風」前 5 度到「中暑警示」
-    const lo = s.set.t1 - 5, scaleOf = v => (v - lo) / Math.max(4, s.set.heat - lo), key = s.set.useFeels ? 'feels' : 'temp';
+    // 側燈顏色：從「開始送風」到「中暑警示」由冷轉紅
     stage.set({ on, upper: on ? zonePct('upper') : 0, lower: on ? zonePct('lower') : 0,
-      heat: on && ctrlTemp() !== null ? scaleOf(ctrlTemp()) : 0, bpm: on && s.extra.hrState === 3 ? s.extra.bpm : 0,
-      hum: s.hum ?? 50, rain: on && s.extra.has && !!(s.extra.flags & 0x01),
-      trail: s.history.filter(p => p[key] !== null).map(p => ({ t: p.t, v: Math.min(1.1, Math.max(0, scaleOf(p[key]))) })) });
+      heat: on && ctrlTemp() !== null ? (ctrlTemp() - s.set.t1 + 2) / Math.max(4, s.set.heat - s.set.t1 + 2) : 0, bpm: on && s.extra.hrState === 3 ? s.extra.bpm : 0 });
     beat(on && s.extra.hrState === 3 ? s.extra.bpm : 0);
     ui.pctUpper.textContent = on && s.upper !== null ? zonePct('upper') : '—';
     ui.pctLower.textContent = on && s.lower !== null ? zonePct('lower') : '—';
-    for (const z of ['upper', 'lower']) ui.winds.querySelector(`[data-pct="${z}"]`).textContent = ui[z === 'upper' ? 'pctUpper' : 'pctLower'].textContent;
+    for (const el of ui.winds.querySelectorAll('.wind')) el.style.setProperty('--v', on ? zonePct(el.dataset.wind) / 100 : 0);
     ui.miniTemp.textContent = on && s.temp !== null ? fmt1(s.temp) + '°' : '—';
     ui.miniHr.textContent = on && s.extra.hrState === 3 && s.extra.bpm ? s.extra.bpm : '—';
     ui.pageTitle.textContent = t(root.dataset.tab === 'settings' ? 'navSettings' : 'navLog');
@@ -279,7 +271,7 @@ window.FV = (() => {
     ui.heatAlertText.textContent = t(strain ? 'strainText' : 'heatText');
     showAlert(ui.heatAlert, ui.muteBtn, alertsOn().heat, ack.heat);
     const urgent = (alertsOn().heat && !ack.heat) || (alertsOn().hr && !ack.hr);
-    document.querySelector('meta[name="theme-color"]').content = urgent ? '#b3201c' : stage.skyTop();
+    document.querySelector('meta[name="theme-color"]').content = urgent ? '#b3201c' : '#050506';
 
     // 控制
     ui.modeAuto.disabled = ui.modeManual.disabled = !on;
@@ -308,7 +300,7 @@ window.FV = (() => {
     const batt = has && s.batt !== null ? s.batt : null;
     ui.battPct.textContent = batt !== null ? batt + '%' : '—';
     ui.battFill.style.width = (batt || 0) + '%';
-    ui.battFill.style.backgroundColor = batt !== null && batt < 20 ? 'var(--peak)' : 'var(--ok)';
+    ui.battFill.toggleAttribute('data-low', batt !== null && batt < 20);
     const h = Math.floor(s.uptime / 60), m = s.uptime % 60;
     const time = (h ? t('hours', { h }) : '') + t('minutes', { m });
     ui.usage.textContent = on ? t('usage', { time, wh: s.wh.toFixed(2) }) : '—';
