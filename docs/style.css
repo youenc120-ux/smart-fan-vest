@@ -70,7 +70,7 @@ main > *, .view > * { min-width: 0; }
 
 /* ---- 按鈕與提示 ---- */
 button { font: inherit; color: inherit; cursor: pointer; border: 0; border-radius: 30px; min-height: 52px; padding: 0 22px; transition: transform .5s var(--out), background-color .4s, color .4s, border-color .4s; }
-button:active:not(:disabled) { transform: scale(.98); transition-duration: .1s; }
+button:active:not(:disabled) { transform: scale(.965); opacity: .82; transition-duration: .1s; }
 button:disabled { cursor: default; }
 .primary { background: var(--ink); color: #fff; font-weight: 500; font-size: 17px; min-height: 58px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
 .primary:disabled { background: var(--surface-2); color: var(--text-2); }
@@ -138,6 +138,19 @@ main > .notice { animation: rise .6s var(--out); }
 /* ---- 首頁：溫度與心率 ---- */
 .now { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 12px; }
 .now p { margin: 0; }
+.now { position: relative; }
+.now > :is(.big, .pulse, .say) { transition: opacity .35s, transform .5s var(--out); }
+.now[data-dial] > :is(.big, .pulse, .say) { opacity: 0; transform: translateY(-14px); }
+/* 拖動時的大數字：手指蓋住背心也看得到 */
+.dial { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-end; justify-content: space-between; height: 128px; padding-bottom: 14px; opacity: 0; transform: translateY(18px); transition: opacity .25s, transform .5s var(--out); pointer-events: none; }
+.now[data-dial] .dial { opacity: 1; transform: none; }
+.dial span { font-size: 24px; line-height: 1.5; }
+.dial strong { font-size: 124px; font-weight: 300; line-height: .84; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.dial strong b { font-weight: inherit; }
+.dial strong small { font-size: 34px; letter-spacing: 0; margin-left: 8px; }
+.dial i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--ink); transform-origin: 0 0; transform: scaleX(var(--v, 0)); transition: transform .18s ease-out; }
+.now[data-dial] .scale { opacity: 0; }
+.scale { transition: opacity .3s; }
 .big { display: flex; white-space: nowrap; font-size: 92px; font-weight: 300; line-height: .95; letter-spacing: -.06em; }
 .big .unit { font-size: 22px; letter-spacing: 0; margin: 6px 0 0 10px; line-height: 1.2; font-weight: 400; }
 .roll { display: inline-flex; font-variant-numeric: tabular-nums; }
@@ -190,6 +203,28 @@ main > .notice { animation: rise .6s var(--out); }
 #sliderUpper:focus-visible ~ .grip .upper, #sliderLower:focus-visible ~ .grip .lower { outline: 3px solid #fff; outline-offset: 4px; border-radius: 12px; }
 .vest[data-off] .grip { cursor: default; touch-action: auto; }
 .vest[data-off] .zone { opacity: 0; }
+
+.zone.hint .nudge[data-by="10"] svg { animation: hint-up .8s var(--out); }
+.zone.hint .nudge[data-by="-10"] svg { animation: hint-down .8s var(--out); }
+@keyframes hint-up { 35% { transform: translateY(-9px); } }
+@keyframes hint-down { 35% { transform: translateY(9px); } }
+
+/* ---- 回報：傳送中 → 背心已收到／沒有送出 ---- */
+.reply { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); z-index: 30; translate: -50% 0; width: max-content; max-width: min(440px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px; padding: 12px 18px 12px 13px; border-radius: 26px; background: var(--ink); color: #fff; font-size: 16px; line-height: 1.4;
+  opacity: 0; visibility: hidden; transform: translateY(-20px) scale(.96); transition: opacity .3s, transform .5s var(--out), visibility 0s .3s, background-color .3s; pointer-events: none; }
+.reply[data-on] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.reply p { margin: 0; }
+.reply svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.reply circle { stroke-dasharray: 60; transform-origin: 50% 50%; }
+.reply path { stroke-dasharray: 22; stroke-dashoffset: 22; }
+.reply[data-kind="wait"] circle { stroke-dasharray: 18 42; animation: turn .9s linear infinite; }
+.reply[data-kind="ok"] .tick, .reply[data-kind="fail"] .cross { stroke-dashoffset: 0; transition: stroke-dashoffset .45s .1s var(--out); }
+.reply[data-kind="fail"] { background: var(--peak); }
+.reply[data-kind="info"] { padding-left: 18px; }
+.reply[data-kind="info"] svg { display: none; }
+@keyframes turn { to { transform: rotate(1turn); } }
+.connect .primary.call { animation: call .9s var(--out); }
+@keyframes call { 20% { transform: scale(1.07); } 45% { transform: scale(.98); } 65% { transform: scale(1.03); } }
 
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
 .facts div { display: flex; flex-direction: column-reverse; text-align: center; }

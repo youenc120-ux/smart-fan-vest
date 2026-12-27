@@ -65,7 +65,8 @@ window.VestStage = (stage, glCanvas, airCanvas) => {
   const FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D uH, uM; uniform vec2 uOff; uniform float uK, uT, uSweep, uGlint, uLive;
-uniform vec3 uRim; uniform vec2 uP, uAng, uBlur, uSel;  // x = 上方、y = 下方
+uniform vec3 uRim, uTouch, uWave;  // uTouch = 手指位置與力道；uWave = 波紋中心與已過秒數
+uniform vec2 uP, uAng, uBlur, uSel;  // x = 上方、y = 下方
 out vec4 o;
 const vec2 S = vec2(340., 392.);
 float hash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
@@ -82,7 +83,9 @@ float height(vec2 p) {
   float pucker = sin(p.x * .62 + n * 8.) * edge * pillow * 5.5 * (.25 + .75 * P);
   float crease = (noise(p * .028 + vec2(0., -uT * .35 * P)) - .5) * 7. * (1. - .5 * P);
   float flutter = sin(p.y * .16 - uT * 9. + p.x * .05) * P * P * .3;
-  return t.r * (13. + 16. * P) + pillow * (3. + 37. * P) + drape + pucker + crease + flutter;
+  float d1 = distance(p, uTouch.xy), dent = uTouch.z * 44. * exp(-d1 * d1 / 1100.);
+  float d2 = distance(p, uWave.xy) - uWave.z * 210., ripple = sin(d2 * .23) * exp(-d2 * d2 / 420.) * 10. * exp(-uWave.z * 2.6);
+  return ripple - dent + t.r * (13. + 16. * P) + pillow * (3. + 37. * P) + drape + pucker + crease + flutter;
 }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, 0.) / uK; p.y = S.y - gl_FragCoord.y / uK; p.x -= uOff.x;
@@ -110,6 +113,9 @@ void main() {
   float box = smoothstep(.30, .0, abs(dot(n, normalize(vec3(-.42, -.30, .86))) - 1.));
   cloth += pow(box, 5.) * vec3(.075, .08, .085) * ao + grain * .6;
   cloth += mix(uSel.x * (1. - z0), uSel.y, z0) * vec3(.035);
+  float td = distance(p, uTouch.xy); cloth += uTouch.z * vec3(.17, .175, .18) * exp(-td * td / 2600.);
+  cloth += uTouch.z * vec3(.12, .125, .13) * exp(-(td - 30.) * (td - 30.) / 70.);
+  float wr = distance(p, uWave.xy) - uWave.z * 210.; cloth += vec3(.30, .31, .32) * exp(-wr * wr / 60.) * exp(-uWave.z * 2.4);
   float rim = pow(1. - smoothstep(.0, .62, T.r), 1.7);
   cloth += uRim * rim * (.35 + .9 * smoothstep(-.2, .8, abs(n.x)) + .5 * max(-n.y, 0.)) * .36;
   // 反光條：細小菱格，光斑慢慢掃過
@@ -156,6 +162,7 @@ void main() {
   // ---------- WebGL ----------
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
   let U = null, liveness = 0;
+  const press = { x: 170, y: 200, f: 0, want: 0 }, wave = { x: 170, y: 200, t: 9 };
   const rim = [.55, .58, .6], rimTo = [.55, .58, .6];  // 輪廓光顏色，慢慢變到目標
   function setup() {
     const img = mask(), data = heights(img), prog = gl.createProgram();
@@ -166,7 +173,7 @@ void main() {
       gl.attachShader(prog, sh);
     }
     gl.linkProgram(prog); gl.useProgram(prog);
-    U = Object.fromEntries(['uH', 'uM', 'uOff', 'uK', 'uT', 'uSweep', 'uGlint', 'uLive', 'uRim', 'uP', 'uAng', 'uBlur', 'uSel'].map(n => [n, gl.getUniformLocation(prog, n)]));
+    U = Object.fromEntries(['uH', 'uM', 'uOff', 'uK', 'uT', 'uSweep', 'uGlint', 'uLive', 'uRim', 'uTouch', 'uWave', 'uP', 'uAng', 'uBlur', 'uSel'].map(n => [n, gl.getUniformLocation(prog, n)]));
     const tex = (unit, put) => {
       gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); put();
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -180,6 +187,7 @@ void main() {
     gl.viewport(0, 0, glCanvas.width, glCanvas.height);
     gl.uniform2f(U.uOff, off, 0); gl.uniform1f(U.uK, k * quality); gl.uniform1f(U.uT, t % 1000);
     gl.uniform1f(U.uSweep, s.sweep); gl.uniform1f(U.uGlint, s.glint); gl.uniform1f(U.uLive, liveness); gl.uniform3f(U.uRim, ...rim);
+    gl.uniform3f(U.uTouch, press.x, press.y, press.f); gl.uniform3f(U.uWave, wave.x, wave.y, wave.t);
     const two = (u, fn) => gl.uniform2f(u, fn(s.upper), fn(s.lower));
     two(U.uP, z => z.p); two(U.uAng, z => z.ang % (Math.PI * 2)); two(U.uSel, z => z.sel);
     two(U.uBlur, z => Math.min(.66, z.spin * .03));
@@ -260,6 +268,9 @@ void main() {
       z.sel += (z.want - z.sel) * Math.min(1, dt * 10);
       if (z.spin || Math.abs(want - z.p) > .002 || Math.abs(z.v) > .002 || Math.abs(z.want - z.sel) > .01) moving = true;
     }
+    press.f += (press.want - press.f) * Math.min(1, dt * (press.want ? 16 : 7));
+    if (press.want || press.f > .01) moving = true;
+    if (wave.t < 2.2) { wave.t += dt; moving = true; }
     if (s.sweep < 1.2) { s.sweep += dt * 1.15; moving = true; }
     s.glint = (s.glint + dt * 70) % 1300;
     for (let i = 0; i < 3; i++) { const d = rimTo[i] - rim[i]; rim[i] += d * Math.min(1, dt * 1.1); if (Math.abs(d) > .01) moving = true; }
@@ -312,6 +323,9 @@ void main() {
       s.on = on; s.upper.target = upper; s.lower.target = lower;
       if (changed) wake(1500);
     },
+    // 手指位置用畫面座標傳進來，換成背心的座標
+    press(cx, cy) { const b = stage.getBoundingClientRect(); press.x = (cx - b.left) / k - off; press.y = (cy - b.top) / k; press.want = 1; wake(1500); },
+    lift(ripple = true) { if (press.want && ripple) { wave.x = press.x; wave.y = press.y; wave.t = 0; } press.want = 0; wake(1500); },
     light(r, g, b) { if (rimTo[0] !== r || rimTo[1] !== g || rimTo[2] !== b) { rimTo[0] = r; rimTo[1] = g; rimTo[2] = b; wake(); } },
     select(zone) { for (const n of zones) s[n].want = n === zone ? 1 : 0; wake(1500); },
     sweep() { s.sweep = -.1; wake(1500); },

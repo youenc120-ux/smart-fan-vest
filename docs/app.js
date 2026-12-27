@@ -5,6 +5,7 @@
   const UUID = n => `7a1e000${n}-5c2b-4f0a-9d3e-6b8f2a4c9e10`;
   const SERVICE = UUID(1), STATUS = UUID(2), CONTROL = UUID(3), CONFIG = UUID(4), SETTINGS = UUID(5), EXTRA = UUID(6);
   const NO_CMD = 255;
+  const M = window.FVMotion;
   const INVALID = -32768;
   const demo = new URLSearchParams(location.search).has('demo');
 
@@ -165,7 +166,8 @@
     if (demo) { demoCommand(cmd); demoApply(); }
     return write(controlChar, new Uint8Array([state.auto ? 1 : 0, state.manualUpper, state.manualLower, cmd]), 'whatCommand');
   }
-  window.FV.sendCommand = cmd => sendControl(cmd);  // 給 features.js 用：情境模式、自我檢測、OTA、清除學習
+  // label 有給的話，會回報「傳送中 → 已收到／沒有送出」
+  window.FV.sendCommand = (cmd, label) => (label ? M.reply(sendControl(cmd), label) : sendControl(cmd));  // 給 features.js 用：情境模式、自我檢測、OTA、清除學習
   window.FV.demo = demo;
 
   // ---------- 螢幕保持亮著（避免手機休眠時藍牙斷線） ----------
@@ -183,7 +185,10 @@
   document.addEventListener('visibilitychange', () => keepAwake(state.link === 'connected'));
 
   function setLink(s) {
+    const was = state.link;
     state.link = s;
+    if (s === 'connected' && was !== s) M.tell('ok', t('fbLinked', { name: state.deviceName || 'FanVest' }));
+    if (s === 'lost') M.tell('fail', t('fbLost'));
     if (s !== 'connected') state.dragging = false;
     keepAwake(s === 'connected');
     ui.saveBtn.disabled = s !== 'connected';
@@ -208,7 +213,7 @@
     else if (s.heat < 30 || s.heat > 55) err = t('errHeat');
     ui.settingsError.hidden = !err;
     ui.settingsErrorText.textContent = err;
-    if (err) return;
+    if (err) { M.tell('fail', err); return; }
 
     const g = id => document.getElementById(id);
     Object.assign(s, { maxPct: Number(g('setMax').value), hydFeels: n(g('setHydFeels')),
@@ -218,7 +223,7 @@
     else if (Number.isNaN(s.hrHigh) || s.hrHigh < 100 || s.hrHigh > 220) err = t('errHrHigh');
     ui.settingsError.hidden = !err;
     ui.settingsErrorText.textContent = err;
-    if (err) return;
+    if (err) { M.tell('fail', err); return; }
 
     const b = new DataView(new ArrayBuffer(18));
     b.setInt16(0, Math.round(s.t0 * 10), true);
@@ -235,7 +240,9 @@
     b.setUint8(16, s.hrHigh);
     b.setUint8(17, s.hrFan ? 1 : 0);
     ui.saveBtn.disabled = true;
-    const ok = await write(settingsChar, b.buffer, 'whatSettings');
+    ui.saveBtn.textContent = t('fbSending');
+    const ok = await M.reply(write(settingsChar, b.buffer, 'whatSettings'), t('fbSaved'));
+    ui.saveBtn.textContent = t('save');
     if (ok && !demo) parseSettings(await settingsChar.readValue());  // 讀回背心實際採用的設定
     if (ok && demo) { state.set = s; state.extra.profile = 0; buildCurve(); }
     ui.saveBtn.disabled = state.link !== 'connected';
@@ -359,8 +366,8 @@
   // ---------- 事件 ----------
   ui.connectBtn.addEventListener('click', connect);
   ui.disconnectBtn.addEventListener('click', disconnect);
-  ui.modeAuto.addEventListener('click', () => { state.auto = true; stage.sweep(); render(); sendControl(); });
-  ui.modeManual.addEventListener('click', () => { state.auto = false; render(); sendControl(); });
+  ui.modeAuto.addEventListener('click', () => { state.auto = true; stage.sweep(); render(); M.reply(sendControl(), t('fbAuto')); });
+  ui.modeManual.addEventListener('click', () => { state.auto = false; render(); M.reply(sendControl(), t('fbManual')); });
   document.getElementById('hrMuteBtn').addEventListener('click', () => ui.muteBtn.click());
   ui.muteBtn.addEventListener('click', () => {
     window.FVMotion.swap(() => {  // 整頁紅色縮成一條
@@ -368,12 +375,13 @@
       state.flags |= FLAG.MUTED;  // 送出任何控制指令，韌體都會把目前的警示視為已確認
       render();
     });
-    sendControl();
+    M.reply(sendControl(), t('fbMuted'));
   });
 
   // ---------- 在背心上調風量：上下拖動、點箭頭，或用鍵盤與輔助工具操作隱藏的滑桿 ----------
   const KEY = { upper: 'manualUpper', lower: 'manualLower' };
-  let sendTimer = null, adjustNo = 0;
+  const $id = id => document.getElementById(id);
+  let sendTimer = null, adjustNo = 0, touch = null;
   const shown = zone => (state.dragging ? state[KEY[zone]] : state[zone]) || 0;
   function beginAdjust() {
     adjustNo += 1;
@@ -391,13 +399,31 @@
       state[KEY[zone]] = v;
       clearTimeout(sendTimer);
       sendTimer = setTimeout(sendControl, 120);  // 拖曳時節流，避免塞爆藍牙
+      if (touch && touch.moved) {
+        if (v === 0 || v === 100) M.limit(ui.vest, v ? 1 : -1); else M.buzz('tick');
+      }
     }
+    if (touch && touch.moved) showDial(zone, v);
     render();
   }
-  async function endAdjust() {
+  // 拖動時手指會蓋住背心上的數字，所以在上方放大顯示
+  function showDial(zone, v) {
+    $id('dialName').textContent = t(zone + 'Zone');
+    $id('dialPct').textContent = v;
+    $id('dial').style.setProperty('--v', v / 100);
+    $id('dial').parentElement.dataset.dial = '';
+  }
+  const hideDial = () => { delete $id('dial').parentElement.dataset.dial; };
+  // 調完後說明結果；若被上限壓低，直接講清楚實際會轉多少
+  function resultText(zone) {
+    const v = state[KEY[zone]], name = t(zone + 'Zone');
+    const cap = Math.min(state.set.maxPct, state.flags & FLAG.LOW_BATT ? state.cfg.lowCap : 100);
+    return !v ? t('fbStopped', { zone: name }) : v > cap ? t('fbCapped', { zone: name, cap }) : t('fbSet', { zone: name, pct: v });
+  }
+  async function endAdjust(zone) {
     const no = adjustNo;
     clearTimeout(sendTimer);
-    const ok = await sendControl();
+    const ok = await M.reply(sendControl(), resultText(zone));
     if (no !== adjustNo) return;  // 又開始調了，由下一次收尾
     if (ok && !demo) { state.upper = state.manualUpper; state.lower = state.manualLower; }  // 下一次回報前先顯示選的值
     state.dragging = false;
@@ -410,39 +436,58 @@
       // 鍵盤一次 5%：從停止往上直接到最低轉速，從最低往下直接停
       setZone(zone, up && Number(slider.value) < state.cfg.dmin ? state.cfg.dmin : Number(slider.value) < state.cfg.dmin ? 0 : Number(slider.value));
     });
-    slider.addEventListener('change', endAdjust);
+    slider.addEventListener('change', () => endAdjust(zone));
   }
   const grip = document.getElementById('grip'), { stage } = window.FV;
-  let touch = null;
   grip.addEventListener('pointerdown', e => {
     if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
     const box = ui.vest.getBoundingClientRect();
     const zone = (e.clientY - box.top) / box.height < .645 ? 'upper' : 'lower';
     touch = { id: e.pointerId, y: e.clientY, zone, from: shown(zone), range: box.height * .55, nudge: e.target.closest('[data-nudge]'), moved: false };
     grip.setPointerCapture(e.pointerId);
+    stage.press(e.clientX, e.clientY);
+    M.buzz('press');
   });
   grip.addEventListener('pointermove', e => {
     if (!touch || e.pointerId !== touch.id) return;
     const dy = touch.y - e.clientY;
+    stage.press(e.clientX, e.clientY);
     if (!touch.moved && Math.abs(dy) < 8) return;
     if (!touch.moved) { touch.moved = true; ui.vest.dataset.drag = touch.zone; stage.select(touch.zone); beginAdjust(); }
     setZone(touch.zone, touch.from + dy / touch.range * 100);
   });
   const release = e => {
     if (!touch || e.pointerId !== touch.id) return;
-    const { moved, nudge, from } = touch;
+    const { moved, nudge, from, zone } = touch;
     touch = null;
     delete ui.vest.dataset.drag;
     stage.select(null);
-    if (moved) { endAdjust(); return; }
-    if (!nudge || e.type !== 'pointerup') return;
+    stage.lift(!moved);
+    hideDial();
+    if (moved) { endAdjust(zone); return; }
+    if (e.type !== 'pointerup') return;
+    if (!nudge) {  // 只碰一下：讓那一區的箭頭動一下，提示可以怎麼操作
+      const box = grip.querySelector('.zone.' + zone);
+      box.classList.remove('hint'); void box.offsetWidth; box.classList.add('hint');
+      M.tell('info', t('fbHow'));
+      return;
+    }
     const by = Number(nudge.dataset.by), dmin = state.cfg.dmin;
     beginAdjust();
     setZone(nudge.dataset.nudge, by > 0 && from < dmin ? dmin : by < 0 && from <= dmin ? 0 : from + by);
-    endAdjust();
+    if (from === state[KEY[nudge.dataset.nudge]]) M.limit(ui.vest, by > 0 ? 1 : -1);  // 已經到頂或到底
+    endAdjust(nudge.dataset.nudge);
   };
   grip.addEventListener('pointerup', release);
   grip.addEventListener('pointercancel', release);
+  // 還沒連線就碰背心：布料一樣有反應，並指出要先連線
+  ui.vest.addEventListener('pointerdown', e => { if (state.link !== 'connected') stage.press(e.clientX, e.clientY); });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) ui.vest.addEventListener(n, () => { if (state.link !== 'connected') stage.lift(); });
+  ui.vest.addEventListener('click', () => {
+    if (state.link !== 'idle') return;
+    M.tell('info', t('fbConnectFirst'));
+    ui.connectBtn.classList.remove('call'); void ui.connectBtn.offsetWidth; ui.connectBtn.classList.add('call');
+  });
   ui.setBoost.addEventListener('input', () => { ui.outBoost.textContent = ui.setBoost.value + '%'; sliderFill(ui.setBoost); });
   ui.settingsForm.addEventListener('submit', saveSettings);
 

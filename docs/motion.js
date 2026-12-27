@@ -81,5 +81,43 @@ window.FVMotion = (() => {
     return a.finished.catch(() => {}).then(() => { delete el.dataset.drain; });
   }
 
-  return { roll, heartbeat, swap, drain };
+  // ---------- 震動（Android；iPhone 的瀏覽器不支援，所以畫面上一定也有回饋） ----------
+  const BUZZ = { tick: 6, press: 12, edge: 28, ok: [10, 50, 16], fail: [50, 50, 50, 50, 80] };
+  function buzz(kind) {
+    const touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+    if (navigator.vibrate && touched) navigator.vibrate(BUZZ[kind]);
+  }
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('button:not(:disabled), summary, .toggle, a, [data-nudge]')) buzz('press');
+  }, { passive: true });
+
+  // ---------- 回報：傳送中 → 背心已收到／沒有送出 ----------
+  const box = document.getElementById('reply');
+  let turn = 0, hide = 0;
+  function show(kind, text, ms) {
+    clearTimeout(hide);
+    box.querySelector('p').textContent = text;
+    box.dataset.kind = kind;
+    box.dataset.on = '';
+    if (ms) hide = setTimeout(() => { delete box.dataset.on; }, ms);
+  }
+  async function reply(work, text) {
+    const T = window.I18N.t, no = ++turn;
+    const slow = setTimeout(() => { if (no === turn) show('wait', T('fbSending')); }, 180);  // 很快就完成的不閃「傳送中」
+    const ok = await work;
+    clearTimeout(slow);
+    if (no !== turn) return ok;  // 又有新的操作，只回報最後一個
+    show(ok ? 'ok' : 'fail', ok ? text : T('fbFail'), ok ? 2200 : 5000);
+    buzz(ok ? 'ok' : 'fail');
+    return ok;
+  }
+  const tell = (kind, text) => { turn++; show(kind, text, kind === 'fail' ? 5000 : 2600); buzz(kind === 'fail' ? 'fail' : 'press'); };
+
+  // 到頂或到底：輕輕頂一下，讓手感覺到盡頭
+  function limit(el, dir) {
+    buzz('edge');
+    if (!still.matches && el.animate) el.animate([{ translate: '0 0' }, { translate: `0 ${dir * -7}px` }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+  }
+
+  return { roll, heartbeat, swap, drain, buzz, reply, tell, limit };
 })();

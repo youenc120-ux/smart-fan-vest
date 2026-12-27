@@ -3,7 +3,7 @@
   const { state, hooks, render, $ } = window.FV;
   const { t } = window.I18N;
   const X = { HYDRATE: 0x01, REST: 0x02, SELF_TEST: 0x04, UPPER_OK: 0x08, LOWER_OK: 0x10, TESTED: 0x20 };
-  const send = cmd => window.FV.sendCommand(cmd);
+  const send = (cmd, label) => window.FV.sendCommand(cmd, label);
   const fmt1 = window.FV.fmt1;
 
   const store = {
@@ -17,7 +17,7 @@
     state.extra.profile = Number(b.dataset.profile);
     window.FV.stage.sweep();
     render();
-    send(Number(b.dataset.profile));
+    send(Number(b.dataset.profile), t('fbProfile', { name: t('profile' + b.dataset.profile) }));
   }));
 
   // ---------- 喝水提醒 ----------
@@ -25,7 +25,7 @@
     await window.FVMotion.drain($('hydrateAlert'));
     state.extra.flags &= ~X.HYDRATE;  // 任何控制指令都會讓韌體清除提醒
     render();
-    send(255);
+    send(255, t('fbDrank'));
   });
 
   // ---------- 剩餘時間預估 ----------
@@ -102,7 +102,7 @@
   // ---------- 設定表單的新欄位 ----------
   const setMax = $('setMax'), outMax = $('outMax');
   setMax.addEventListener('input', () => { outMax.textContent = setMax.value + '%'; window.FV.sliderFill(setMax); });
-  $('learnReset').addEventListener('click', () => { send(252); });
+  $('learnReset').addEventListener('click', () => { send(252, t('fbLearnReset')); });
   function fillSettings() {
     const s = state.set;
     setMax.value = s.maxPct; outMax.textContent = s.maxPct + '%'; window.FV.sliderFill(setMax);
@@ -114,7 +114,7 @@
   }
 
   // ---------- 自我檢測與 OTA ----------
-  $('selfTestBtn').addEventListener('click', () => send(254));
+  $('selfTestBtn').addEventListener('click', () => send(254, t('fbTest')));
   $('otaBtn').addEventListener('click', () => {
     if (window.confirm(t('otaConfirm'))) send(253);
   });
