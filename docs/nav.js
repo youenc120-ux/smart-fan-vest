@@ -16,8 +16,11 @@
       if (on && focus) t.focus();
     }
     tabs[0].parentElement.style.setProperty('--tab', tabs.findIndex(t => t.dataset.tab === id));
+    document.documentElement.dataset.tab = id;
     for (const v of views) v.hidden = v.dataset.view !== id;
     store.set(id);
+    window.FV.render();
+    window.FV.stage.refit();
   }
 
   const at = () => tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');

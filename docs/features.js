@@ -15,7 +15,7 @@
   const profileBtns = [...document.querySelectorAll('#profiles button')];
   profileBtns.forEach(b => b.addEventListener('click', () => {
     state.extra.profile = Number(b.dataset.profile);
-    window.FV.stage.sweep();
+    window.FV.stage.gust();
     render();
     send(Number(b.dataset.profile), t('fbProfile', { name: t('profile' + b.dataset.profile) }));
   }));

@@ -366,7 +366,7 @@
   // ---------- 事件 ----------
   ui.connectBtn.addEventListener('click', connect);
   ui.disconnectBtn.addEventListener('click', disconnect);
-  ui.modeAuto.addEventListener('click', () => { state.auto = true; stage.sweep(); render(); M.reply(sendControl(), t('fbAuto')); });
+  ui.modeAuto.addEventListener('click', () => { state.auto = true; stage.gust(); render(); M.reply(sendControl(), t('fbAuto')); });
   ui.modeManual.addEventListener('click', () => { state.auto = false; render(); M.reply(sendControl(), t('fbManual')); });
   document.getElementById('hrMuteBtn').addEventListener('click', () => ui.muteBtn.click());
   ui.muteBtn.addEventListener('click', () => {
@@ -378,10 +378,11 @@
     M.reply(sendControl(), t('fbMuted'));
   });
 
-  // ---------- 在背心上調風量：上下拖動、點箭頭，或用鍵盤與輔助工具操作隱藏的滑桿 ----------
+  // ---------- 調風量：在滑桿上左右拖動、點兩端的加減，或用鍵盤與輔助工具操作隱藏的滑桿 ----------
   const KEY = { upper: 'manualUpper', lower: 'manualLower' };
   const $id = id => document.getElementById(id);
   let sendTimer = null, adjustNo = 0, touch = null;
+  const windOf = zone => ui.winds.querySelector(`[data-wind="${zone}"]`);
   const shown = zone => (state.dragging ? state[KEY[zone]] : state[zone]) || 0;
   function beginAdjust() {
     adjustNo += 1;
@@ -400,13 +401,13 @@
       clearTimeout(sendTimer);
       sendTimer = setTimeout(sendControl, 120);  // 拖曳時節流，避免塞爆藍牙
       if (touch && touch.moved) {
-        if (v === 0 || v === 100) M.limit(ui.vest, v ? 1 : -1); else M.buzz('tick');
+        if (v === 0 || v === 100) M.limit(windOf(zone), v ? 1 : -1); else M.buzz('tick');
       }
     }
     if (touch && touch.moved) showDial(zone, v);
     render();
   }
-  // 拖動時手指會蓋住背心上的數字，所以在上方放大顯示
+  // 拖動時手指會蓋住滑桿上的數字，所以在天空上放大顯示
   function showDial(zone, v) {
     $id('dialName').textContent = t(zone + 'Zone');
     $id('dialPct').textContent = v;
@@ -438,56 +439,48 @@
     });
     slider.addEventListener('change', () => endAdjust(zone));
   }
-  const grip = document.getElementById('grip'), { stage } = window.FV;
-  grip.addEventListener('pointerdown', e => {
-    if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
-    const box = ui.vest.getBoundingClientRect();
-    const zone = (e.clientY - box.top) / box.height < .645 ? 'upper' : 'lower';
-    touch = { id: e.pointerId, y: e.clientY, zone, from: shown(zone), range: box.height * .55, nudge: e.target.closest('[data-nudge]'), moved: false };
-    grip.setPointerCapture(e.pointerId);
-    stage.press(e.clientX, e.clientY);
-    M.buzz('press');
-  });
-  grip.addEventListener('pointermove', e => {
-    if (!touch || e.pointerId !== touch.id) return;
-    const dy = touch.y - e.clientY;
-    stage.press(e.clientX, e.clientY);
-    if (!touch.moved && Math.abs(dy) < 8) return;
-    if (!touch.moved) { touch.moved = true; ui.vest.dataset.drag = touch.zone; stage.select(touch.zone); beginAdjust(); }
-    setZone(touch.zone, touch.from + dy / touch.range * 100);
-  });
-  const release = e => {
-    if (!touch || e.pointerId !== touch.id) return;
-    const { moved, nudge, from, zone } = touch;
-    touch = null;
-    delete ui.vest.dataset.drag;
-    stage.select(null);
-    stage.lift(!moved);
-    hideDial();
-    if (moved) { endAdjust(zone); return; }
-    if (e.type !== 'pointerup') return;
-    if (!nudge) {  // 只碰一下：讓那一區的箭頭動一下，提示可以怎麼操作
-      const box = grip.querySelector('.zone.' + zone);
-      box.classList.remove('hint'); void box.offsetWidth; box.classList.add('hint');
-      M.tell('info', t('fbHow'));
-      return;
-    }
-    const by = Number(nudge.dataset.by), dmin = state.cfg.dmin;
-    beginAdjust();
-    setZone(nudge.dataset.nudge, by > 0 && from < dmin ? dmin : by < 0 && from <= dmin ? 0 : from + by);
-    if (from === state[KEY[nudge.dataset.nudge]]) M.limit(ui.vest, by > 0 ? 1 : -1);  // 已經到頂或到底
-    endAdjust(nudge.dataset.nudge);
-  };
-  grip.addEventListener('pointerup', release);
-  grip.addEventListener('pointercancel', release);
-  // 還沒連線就碰背心：布料一樣有反應，並指出要先連線
-  ui.vest.addEventListener('pointerdown', e => { if (state.link !== 'connected') stage.press(e.clientX, e.clientY); });
-  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) ui.vest.addEventListener(n, () => { if (state.link !== 'connected') stage.lift(); });
-  ui.vest.addEventListener('click', () => {
-    if (state.link !== 'idle') return;
-    M.tell('info', t('fbConnectFirst'));
-    ui.connectBtn.classList.remove('call'); void ui.connectBtn.offsetWidth; ui.connectBtn.classList.add('call');
-  });
+  const { stage } = window.FV;
+  for (const el of ui.winds.children) {
+    const zone = el.dataset.wind;
+    el.addEventListener('pointerdown', e => {
+      if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
+      touch = { id: e.pointerId, x: e.clientX, from: shown(zone), range: el.clientWidth, nudge: e.target.closest('.nudge'), moved: false };
+      el.setPointerCapture(e.pointerId);
+      stage.press(zone, e.clientX);
+      M.buzz('press');
+    });
+    el.addEventListener('pointermove', e => {
+      if (!touch || e.pointerId !== touch.id) return;
+      const dx = e.clientX - touch.x;
+      stage.press(zone, e.clientX);
+      if (!touch.moved && Math.abs(dx) < 8) return;
+      if (!touch.moved) { touch.moved = true; el.classList.add('held'); stage.select(zone); beginAdjust(); }
+      setZone(zone, touch.from + dx / touch.range * 100);
+    });
+    const release = e => {
+      if (!touch || e.pointerId !== touch.id) return;
+      const { moved, nudge, from } = touch;
+      touch = null;
+      el.classList.remove('held');
+      stage.select(null);
+      stage.lift();
+      hideDial();
+      if (moved) { endAdjust(zone); return; }
+      if (e.type !== 'pointerup') return;
+      if (!nudge) {  // 只碰一下：滑桿動一下，提示可以怎麼操作
+        el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint');
+        M.tell('info', t('fbHow'));
+        return;
+      }
+      const by = Number(nudge.dataset.by), dmin = state.cfg.dmin;
+      beginAdjust();
+      setZone(zone, by > 0 && from < dmin ? dmin : by < 0 && from <= dmin ? 0 : from + by);
+      if (from === state[KEY[zone]]) M.limit(el, by > 0 ? 1 : -1);  // 已經到頂或到底
+      endAdjust(zone);
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+  }
   ui.setBoost.addEventListener('input', () => { ui.outBoost.textContent = ui.setBoost.value + '%'; sliderFill(ui.setBoost); });
   ui.settingsForm.addEventListener('submit', saveSettings);
 

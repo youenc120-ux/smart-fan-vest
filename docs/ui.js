@@ -4,7 +4,7 @@ window.FV = (() => {
   const t = (key, vars) => window.I18N.t(key, vars);
   const ids = ['langBtn', 'link', 'linkText', 'connectPanel', 'connectText', 'connectBtn', 'connectBtnText', 'unsupported',
     'connectError', 'connectErrorText', 'heatAlert', 'heatAlertTitle', 'heatAlertText', 'muteBtn', 'temp',
-    'say', 'vest', 'ecg', 'scale', 'homeBatt', 'pctUpper', 'pctLower', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
+    'say', 'ecg', 'winds', 'facts', 'homeBatt', 'miniTemp', 'miniHr', 'pageTitle', 'pctUpper', 'pctLower', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
     'modeAuto', 'modeManual', 'sliderUpper', 'sliderLower',
     'battPct', 'battFill', 'amps', 'volts', 'watts', 'usage', 'powerGrid', 'powerNote', 'overcurrent',
     'overcurrentText', 'fanLow', 'fanLowText', 'lowBatt', 'lowBattText', 'historyChart', 'hrChart', 'historyNote',
@@ -33,7 +33,14 @@ window.FV = (() => {
     log: [],      // 連線後的完整紀錄（匯出 CSV 用，最多 2 小時）
   };
   const { roll } = window.FVMotion;
-  const stage = window.VestStage(ui.vest, $('vestGl'), $('vestAir'));  // 會充氣的立體背心
+  // 背景的山景：地面對齊風速滑桿，太陽在讀數下方活動
+  const pageY = (node, edge) => node.getBoundingClientRect()[edge] + scrollY;
+  const stage = window.Landscape($('scene'), {
+    winds: [...document.querySelectorAll('.wind')], watch: document.querySelector('main'),
+    anchor: () => (state.link === 'connected' ? ui.winds : ui.connectBtn),
+    top: () => (state.link === 'connected' ? pageY(ui.facts, 'bottom') : pageY(ui.connectText, 'bottom')),
+  });
+  new ResizeObserver(e => document.documentElement.style.setProperty('--notes', (e[0].contentRect.height ? e[0].contentRect.height + 14 : 0) + 'px')).observe($('notices'));
   const beat = window.FVMotion.heartbeat(ui.ecg);
   const hooks = [];  // features.js 的額外繪製
 
@@ -242,16 +249,19 @@ window.FV = (() => {
       ui.say.textContent = say;
       ui.say.classList.remove('fresh'); void ui.say.offsetWidth; ui.say.classList.add('fresh');
     }
-    // 刻度尺：現在的溫度落在「開始送風、全速、中暑警示」之間的哪裡
-    const lo = Math.min(20, s.set.t1 - 4), hi = Math.max(s.set.heat + 5, 45), pos = v => Math.min(100, Math.max(0, (v - lo) / (hi - lo) * 100));
-    ui.scale.style.setProperty('--at', on && ctrlTemp() !== null ? pos(ctrlTemp()) : 0);
-    for (const m of ui.scale.querySelectorAll('[data-at]')) { m.style.left = pos(s.set[m.dataset.at]) + '%'; m.textContent = Math.round(s.set[m.dataset.at]) + '°'; }
-    stage.light(...({ cool: [.50, .66, .78], warm: [.92, .74, .44], hot: [1, .56, .30], peak: [1, .36, .24] }[lv.id] || [.55, .58, .6]));
-    stage.set(on, on ? zonePct('upper') : 0, on ? zonePct('lower') : 0);
+    // 太陽高度：從「開始送風」前 5 度到「中暑警示」
+    const lo = s.set.t1 - 5, scaleOf = v => (v - lo) / Math.max(4, s.set.heat - lo), key = s.set.useFeels ? 'feels' : 'temp';
+    stage.set({ on, upper: on ? zonePct('upper') : 0, lower: on ? zonePct('lower') : 0,
+      heat: on && ctrlTemp() !== null ? scaleOf(ctrlTemp()) : 0, bpm: on && s.extra.hrState === 3 ? s.extra.bpm : 0,
+      hum: s.hum ?? 50, rain: on && s.extra.has && !!(s.extra.flags & 0x01),
+      trail: s.history.filter(p => p[key] !== null).map(p => ({ t: p.t, v: Math.min(1.1, Math.max(0, scaleOf(p[key]))) })) });
     beat(on && s.extra.hrState === 3 ? s.extra.bpm : 0);
-    ui.vest.toggleAttribute('data-off', !on);
     ui.pctUpper.textContent = on && s.upper !== null ? zonePct('upper') : '—';
     ui.pctLower.textContent = on && s.lower !== null ? zonePct('lower') : '—';
+    for (const z of ['upper', 'lower']) ui.winds.querySelector(`[data-pct="${z}"]`).textContent = ui[z === 'upper' ? 'pctUpper' : 'pctLower'].textContent;
+    ui.miniTemp.textContent = on && s.temp !== null ? fmt1(s.temp) + '°' : '—';
+    ui.miniHr.textContent = on && s.extra.hrState === 3 && s.extra.bpm ? s.extra.bpm : '—';
+    ui.pageTitle.textContent = t(root.dataset.tab === 'settings' ? 'navSettings' : 'navLog');
     ui.hum.textContent = on && s.hum !== null ? s.hum : '—';
     ui.feels.textContent = on && s.feels !== null ? fmt1(s.feels) : '—';
     ui.homeBatt.textContent = on && s.batt !== null && !(f & FLAG.POWER_MISSING) ? s.batt + '%' : '—';
@@ -269,7 +279,7 @@ window.FV = (() => {
     ui.heatAlertText.textContent = t(strain ? 'strainText' : 'heatText');
     showAlert(ui.heatAlert, ui.muteBtn, alertsOn().heat, ack.heat);
     const urgent = (alertsOn().heat && !ack.heat) || (alertsOn().hr && !ack.hr);
-    document.querySelector('meta[name="theme-color"]').content = urgent ? '#9c1220' : '#e4e5e5';
+    document.querySelector('meta[name="theme-color"]').content = urgent ? '#b3201c' : stage.skyTop();
 
     // 控制
     ui.modeAuto.disabled = ui.modeManual.disabled = !on;

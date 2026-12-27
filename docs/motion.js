@@ -116,7 +116,7 @@ window.FVMotion = (() => {
   // 到頂或到底：輕輕頂一下，讓手感覺到盡頭
   function limit(el, dir) {
     buzz('edge');
-    if (!still.matches && el.animate) el.animate([{ translate: '0 0' }, { translate: `0 ${dir * -7}px` }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+    if (!still.matches && el.animate) el.animate([{ translate: '0 0' }, { translate: `${dir * 7}px 0` }, { translate: '0 0' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .3, 1)' });
   }
 
   return { roll, heartbeat, swap, drain, buzz, reply, tell, limit };
