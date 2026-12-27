@@ -1,11 +1,11 @@
-// 畫面：狀態、儀表、電源、圖表的繪製。藍牙與事件在 app.js。
+// 畫面：背心、狀態、電源、圖表的繪製。藍牙與事件在 app.js。
 window.FV = (() => {
   const $ = id => document.getElementById(id);
   const t = (key, vars) => window.I18N.t(key, vars);
   const ids = ['langBtn', 'link', 'linkText', 'connectPanel', 'connectText', 'connectBtn', 'connectBtnText', 'unsupported',
-    'connectError', 'connectErrorText', 'heatAlert', 'heatAlertTitle', 'heatAlertText', 'muteBtn', 'arc', 'temp',
-    'level', 'pctUpper', 'pctLower', 'fanIcon', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
-    'modeAuto', 'modeManual', 'sliderUpper', 'sliderLower', 'outUpper', 'outLower', 'sliderNote',
+    'connectError', 'connectErrorText', 'heatAlert', 'heatAlertTitle', 'heatAlertText', 'muteBtn', 'temp',
+    'say', 'vest', 'homeBatt', 'pctUpper', 'pctLower', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
+    'modeAuto', 'modeManual', 'sliderUpper', 'sliderLower',
     'battPct', 'battFill', 'amps', 'volts', 'watts', 'usage', 'powerGrid', 'powerNote', 'overcurrent',
     'overcurrentText', 'fanLow', 'fanLowText', 'lowBatt', 'lowBattText', 'historyChart', 'hrChart', 'historyNote',
     'chart', 'curveSub', 'settingsForm', 'setT0', 'setT1', 'setT2', 'setHeat', 'setBoost', 'outBoost',
@@ -38,14 +38,14 @@ window.FV = (() => {
   const ctrlTemp = () => (state.set.useFeels && state.feels !== null ? state.feels : state.temp);
   const fmt1 = v => (Math.round(v * 10) / 10).toFixed(1);
 
-  // 溫度分級：顏色＋文字，不只靠顏色辨識
+  // 溫度分級：顏色給圖表，文字由 sayText 說明
   function level(temp) {
     const { t1, t2 } = state.set;
-    if (temp === null) return { color: 'var(--idle)', text: '' };
-    if (temp < t1) return { color: 'var(--cool)', text: t('levelCool') };
-    if (temp < (t1 + t2) / 2) return { color: 'var(--warm)', text: t('levelWarm') };
-    if (temp < t2) return { color: 'var(--hot)', text: t('levelHot') };
-    return { color: 'var(--peak)', text: t('levelPeak') };
+    if (temp === null) return { id: 'none', color: 'var(--idle)' };
+    if (temp < t1) return { id: 'cool', color: 'var(--cool)' };
+    if (temp < (t1 + t2) / 2) return { id: 'warm', color: 'var(--warm)' };
+    if (temp < t2) return { id: 'hot', color: 'var(--hot)' };
+    return { id: 'peak', color: 'var(--peak)' };
   }
   const basisText = () => t(state.set.useFeels ? 'basisFeels' : 'basisTemp');
 
@@ -172,6 +172,65 @@ window.FV = (() => {
   }
 
   // ---------- 主畫面 ----------
+  // 每種警示各自記錄是否確認過。韌體只有一個共用的「已靜音」旗標，
+  // 若直接拿來用，中暑確認後才發生的心率警報就不會跳出來
+  const ack = { heat: false, hr: false };
+  let wasMuted = false;
+  const alertsOn = () => ({ heat: live() && !!(state.flags & FLAG.HEAT), hr: live() && !!(state.flags & FLAG.HR) });
+  function acknowledge() { Object.assign(ack, alertsOn()); }
+  function updateAck() {
+    const now = alertsOn(), muted = live() && !!(state.flags & FLAG.MUTED);
+    if (muted && !wasMuted) acknowledge();  // 在背心上按了按鈕
+    for (const k in ack) if (!now[k]) ack[k] = false;
+    wasMuted = muted;
+  }
+  // 顯示一則警示：未確認時整頁變紅並把焦點移到按鈕，確認後縮成一條
+  function showAlert(box, button, active, acked) {
+    const full = active && !acked, opening = full && (box.hidden || box.classList.contains('muted'));
+    box.hidden = !active;
+    box.classList.toggle('muted', acked);
+    box.setAttribute('role', full ? 'alertdialog' : 'status');
+    button.hidden = acked;
+    if (opening) button.focus({ preventScroll: true });
+  }
+
+  // 扇葉轉速跟著實際風量；看不到背心或沒在轉就停下來省電
+  const spin = { upper: { a: 0, v: 0 }, lower: { a: 0, v: 0 } };
+  const blades = [...ui.vest.querySelectorAll('[data-spin]')];
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let raf = 0, last = 0;
+  function tick(now) {
+    const dt = Math.min((now - last) / 1000, .05);
+    last = now;
+    let moving = false;
+    for (const z in spin) {
+      const target = live() ? zonePct(z) * 6 : 0;
+      spin[z].v += (target - spin[z].v) * Math.min(1, dt * 3);
+      if (spin[z].v < 1 && !target) spin[z].v = 0; else moving = true;
+      spin[z].a = (spin[z].a + spin[z].v * dt) % 360;
+    }
+    for (const b of blades) b.setAttribute('transform', `rotate(${spin[b.dataset.spin].a.toFixed(1)})`);
+    raf = moving && ui.vest.offsetParent && !still.matches ? requestAnimationFrame(tick) : 0;
+  }
+  function wakeFans() { if (!raf && ui.vest.offsetParent && !still.matches) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+
+  // 這一區現在的風量：拖動時先顯示手指選的值，其他時候顯示背心回報的實際值
+  function zonePct(z) {
+    if (state.dragging) return z === 'upper' ? state.manualUpper : state.manualLower;
+    return (z === 'upper' ? state.upper : state.lower) || 0;
+  }
+
+  // 一句話說明現在的狀況與風扇在做什麼
+  function sayText(on, pct) {
+    const s = state;
+    if (!on) return t('hintIdle');
+    if (s.flags & FLAG.OVERCURRENT) return t('sayTripped');
+    if (!s.auto) return t(pct ? 'sayManual' : 'sayManualOff');
+    if (ctrlTemp() === null) return t('sayNoTemp');
+    if (!pct) return t('sayCool');
+    return t({ cool: 'sayEase', warm: 'sayWarm', hot: 'sayHot', peak: 'sayPeak' }[level(ctrlTemp()).id]);
+  }
+
   const LINK_KEY = { idle: 'linkIdle', connecting: 'linkConnecting', connected: 'linkConnected', lost: 'linkLost' };
   const sliderFill = s => s.style.setProperty('--fill', (s.value / s.max * 100) + '%');
 
@@ -184,48 +243,41 @@ window.FV = (() => {
     ui.connectBtn.disabled = s.link === 'connecting' || s.link === 'lost';
     ui.connectBtnText.textContent = t(s.link === 'connecting' || s.link === 'lost' ? LINK_KEY[s.link] : 'connectBtn');
 
-    // 儀表：圓環 = 上下較快的一區，顏色 = 控制溫度等級
     const lv = level(on ? ctrlTemp() : null);
-    const pct = on ? Math.max(s.upper || 0, s.lower || 0) : 0;
+    const pct = on ? Math.max(zonePct('upper'), zonePct('lower')) : 0;
     document.documentElement.style.setProperty('--tc', lv.color);
-    ui.arc.setAttribute('stroke-dasharray', `${pct} 100`);
-    ui.arc.style.opacity = pct > 0 ? 1 : 0;
     ui.temp.textContent = on && s.temp !== null ? fmt1(s.temp) : '—';
-    ui.level.textContent = lv.text;
-    ui.pctUpper.textContent = on && s.upper !== null ? s.upper : '—';
-    ui.pctLower.textContent = on && s.lower !== null ? s.lower : '—';
+    ui.say.textContent = sayText(on, pct);
+    ui.vest.toggleAttribute('data-off', !on);
+    ui.pctUpper.textContent = on && s.upper !== null ? zonePct('upper') : '—';
+    ui.pctLower.textContent = on && s.lower !== null ? zonePct('lower') : '—';
     ui.hum.textContent = on && s.hum !== null ? s.hum : '—';
     ui.feels.textContent = on && s.feels !== null ? fmt1(s.feels) : '—';
-    ui.fanIcon.style.animationDuration = pct > 0 ? (1.8 - pct / 100 * 1.5).toFixed(2) + 's' : '1s';
-    ui.fanIcon.style.animationPlayState = pct > 0 ? 'running' : 'paused';
+    ui.homeBatt.textContent = on && s.batt !== null && !(f & FLAG.POWER_MISSING) ? s.batt + '%' : '—';
     ui.sensorError.hidden = !(on && s.temp === null);
     ui.sensorErrorText.textContent = t('sensorError', { fail: s.cfg.fail });
-    ui.hint.textContent = !on ? t('hintIdle')
-      : s.auto ? t('hintAuto', { basis: basisText(), t1: s.set.t1, t2: s.set.t2 })
-      : t('hintManual');
+    ui.hint.hidden = !on;
+    ui.hint.textContent = s.auto ? t('hintAuto', { basis: basisText(), t1: s.set.t1, t2: s.set.t2 }) : t('hintManual', { dmin: s.cfg.dmin });
+    wakeFans();
 
     // 中暑警示
-    const heat = on && (f & FLAG.HEAT);
-    ui.heatAlert.hidden = !heat;
+    updateAck();
     const strain = s.extra.has && (s.extra.flags & 0x40);  // 體感溫度偏高＋心率偏快
     const feelsTxt = s.feels !== null ? fmt1(s.feels) : '—';
     ui.heatAlertTitle.textContent = strain ? t('strainTitle', { feels: feelsTxt, bpm: s.extra.bpm || '—' }) : t('heatTitle', { feels: feelsTxt });
     ui.heatAlertText.textContent = t(strain ? 'strainText' : 'heatText');
-    ui.muteBtn.hidden = !!(f & FLAG.MUTED);
-    ui.heatAlert.classList.toggle('muted', !!(f & FLAG.MUTED));
+    showAlert(ui.heatAlert, ui.muteBtn, alertsOn().heat, ack.heat);
+    const urgent = (alertsOn().heat && !ack.heat) || (alertsOn().hr && !ack.hr);
+    document.querySelector('meta[name="theme-color"]').content = urgent ? '#c4001d' : '#fbfcf8';
 
     // 控制
     ui.modeAuto.disabled = ui.modeManual.disabled = !on;
     ui.modeAuto.setAttribute('aria-pressed', s.auto);
     ui.modeManual.setAttribute('aria-pressed', !s.auto);
-    for (const [slider, out, v] of [[ui.sliderUpper, ui.outUpper, s.manualUpper], [ui.sliderLower, ui.outLower, s.manualLower]]) {
-      slider.disabled = !on || s.auto;
-      if (!s.dragging) { slider.value = v; out.textContent = v + '%'; }
-      sliderFill(slider);
+    for (const [slider, z] of [[ui.sliderUpper, 'upper'], [ui.sliderLower, 'lower']]) {
+      slider.disabled = !on;
+      slider.value = zonePct(z);
     }
-    ui.sliderNote.textContent = !on ? t('sliderIdle')
-      : s.auto ? t('sliderAuto', { boost: s.set.boost })
-      : t('sliderManual', { dmin: s.cfg.dmin });
 
     renderPower(on);
     drawCurve();
@@ -245,7 +297,7 @@ window.FV = (() => {
     const batt = has && s.batt !== null ? s.batt : null;
     ui.battPct.textContent = batt !== null ? batt + '%' : '—';
     ui.battFill.style.width = (batt || 0) + '%';
-    ui.battFill.style.backgroundColor = batt !== null && batt < 20 ? 'var(--peak)' : batt !== null && batt < 40 ? 'var(--warm)' : 'var(--ok)';
+    ui.battFill.style.backgroundColor = batt !== null && batt < 20 ? 'var(--peak)' : 'var(--ok)';
     const h = Math.floor(s.uptime / 60), m = s.uptime % 60;
     const time = (h ? t('hours', { h }) : '') + t('minutes', { m });
     ui.usage.textContent = on ? t('usage', { time, wh: s.wh.toFixed(2) }) : '—';
@@ -267,5 +319,5 @@ window.FV = (() => {
     hooks.forEach(fn => fn.fillSettings && fn.fillSettings());
   }
 
-  return { ui, state, FLAG, render, buildCurve, pushHistory, fillSettingsForm, sliderFill, fmt1, hooks, el, $ };
+  return { ui, state, FLAG, ack, alertsOn, acknowledge, showAlert, render, buildCurve, pushHistory, fillSettingsForm, sliderFill, fmt1, hooks, el, $ };
 })();

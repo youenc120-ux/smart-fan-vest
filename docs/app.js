@@ -22,8 +22,8 @@
     state.feels = t10(dv.getInt16(3, true));
     state.upper = dv.getUint8(5);
     state.lower = dv.getUint8(6);
-    state.auto = dv.getUint8(7) === 1;
-    if (!state.dragging) {
+    if (!state.dragging) {  // 拖動中不要被背心回報的舊值蓋掉
+      state.auto = dv.getUint8(7) === 1;
       state.manualUpper = dv.getUint8(8);
       state.manualLower = dv.getUint8(9);
     }
@@ -148,8 +148,14 @@
     else setLink('idle');
   }
 
-  async function write(char, bytes, what) {
-    if (demo) return true;
+  // 藍牙同一時間只能有一筆寫入，連續操作時排隊送出
+  let queue = Promise.resolve();
+  function write(char, bytes, what) {
+    if (demo) return Promise.resolve(true);
+    queue = queue.then(() => writeNow(char, bytes, what));
+    return queue;
+  }
+  async function writeNow(char, bytes, what) {
     if (!char) return false;
     try { await char.writeValueWithResponse(bytes); return true; }
     catch (err) { ui.foot.textContent = t('errWrite', { what: t(what), msg: err.message }); return false; }
@@ -357,28 +363,83 @@
   ui.modeManual.addEventListener('click', () => { state.auto = false; render(); sendControl(); });
   document.getElementById('hrMuteBtn').addEventListener('click', () => ui.muteBtn.click());
   ui.muteBtn.addEventListener('click', () => {
+    window.FV.acknowledge();
     state.flags |= FLAG.MUTED;  // 送出任何控制指令，韌體都會把目前的警示視為已確認
     render();
     sendControl();
   });
 
-  let sendTimer = null;
-  for (const [slider, out, key] of [[ui.sliderUpper, ui.outUpper, 'manualUpper'], [ui.sliderLower, ui.outLower, 'manualLower']]) {
-    slider.addEventListener('pointerdown', () => { state.dragging = true; });
-    slider.addEventListener('input', () => {
-      state[key] = Number(slider.value);
-      out.textContent = slider.value + '%';
-      sliderFill(slider);
+  // ---------- 在背心上調風量：上下拖動、點箭頭，或用鍵盤與輔助工具操作隱藏的滑桿 ----------
+  const KEY = { upper: 'manualUpper', lower: 'manualLower' };
+  let sendTimer = null, adjustNo = 0;
+  const shown = zone => (state.dragging ? state[KEY[zone]] : state[zone]) || 0;
+  function beginAdjust() {
+    adjustNo += 1;
+    if (state.dragging) return;
+    // 從自動改成手動時，兩區都從現在的實際風量開始，沒調的那一區才不會突然變
+    if (state.auto) { state.manualUpper = state.upper || 0; state.manualLower = state.lower || 0; }
+    state.auto = false;
+    state.dragging = true;
+  }
+  function setZone(zone, value) {
+    const dmin = state.cfg.dmin;
+    let v = Math.min(100, Math.max(0, Math.round(value / 5) * 5));
+    if (v < dmin) v = v < dmin / 2 ? 0 : dmin;  // 低於最低轉速風扇轉不動：不是停就是最低
+    if (state[KEY[zone]] !== v) {
+      state[KEY[zone]] = v;
       clearTimeout(sendTimer);
       sendTimer = setTimeout(sendControl, 120);  // 拖曳時節流，避免塞爆藍牙
-    });
-    slider.addEventListener('change', () => {
-      state.dragging = false;
-      clearTimeout(sendTimer);
-      sendControl();
-      render();
-    });
+    }
+    render();
   }
+  async function endAdjust() {
+    const no = adjustNo;
+    clearTimeout(sendTimer);
+    const ok = await sendControl();
+    if (no !== adjustNo) return;  // 又開始調了，由下一次收尾
+    if (ok && !demo) { state.upper = state.manualUpper; state.lower = state.manualLower; }  // 下一次回報前先顯示選的值
+    state.dragging = false;
+    render();
+  }
+  for (const [slider, zone] of [[ui.sliderUpper, 'upper'], [ui.sliderLower, 'lower']]) {
+    slider.addEventListener('input', () => {
+      const up = Number(slider.value) > shown(zone);
+      beginAdjust();
+      // 鍵盤一次 5%：從停止往上直接到最低轉速，從最低往下直接停
+      setZone(zone, up && Number(slider.value) < state.cfg.dmin ? state.cfg.dmin : Number(slider.value) < state.cfg.dmin ? 0 : Number(slider.value));
+    });
+    slider.addEventListener('change', endAdjust);
+  }
+  const vestSvg = ui.vest.querySelector('svg');
+  let touch = null;
+  vestSvg.addEventListener('pointerdown', e => {
+    if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
+    const box = vestSvg.getBoundingClientRect();
+    const zone = (e.clientY - box.top) / box.height < .645 ? 'upper' : 'lower';
+    touch = { id: e.pointerId, y: e.clientY, zone, from: shown(zone), range: box.height * .55, nudge: e.target.closest('[data-nudge]'), moved: false };
+    vestSvg.setPointerCapture(e.pointerId);
+  });
+  vestSvg.addEventListener('pointermove', e => {
+    if (!touch || e.pointerId !== touch.id) return;
+    const dy = touch.y - e.clientY;
+    if (!touch.moved && Math.abs(dy) < 8) return;
+    if (!touch.moved) { touch.moved = true; ui.vest.dataset.drag = touch.zone; beginAdjust(); }
+    setZone(touch.zone, touch.from + dy / touch.range * 100);
+  });
+  const release = e => {
+    if (!touch || e.pointerId !== touch.id) return;
+    const { moved, nudge, from } = touch;
+    touch = null;
+    delete ui.vest.dataset.drag;
+    if (moved) { endAdjust(); return; }
+    if (!nudge || e.type !== 'pointerup') return;
+    const by = Number(nudge.dataset.by), dmin = state.cfg.dmin;
+    beginAdjust();
+    setZone(nudge.dataset.nudge, by > 0 && from < dmin ? dmin : by < 0 && from <= dmin ? 0 : from + by);
+    endAdjust();
+  };
+  vestSvg.addEventListener('pointerup', release);
+  vestSvg.addEventListener('pointercancel', release);
   ui.setBoost.addEventListener('input', () => { ui.outBoost.textContent = ui.setBoost.value + '%'; sliderFill(ui.setBoost); });
   ui.settingsForm.addEventListener('submit', saveSettings);
 

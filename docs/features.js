@@ -161,12 +161,10 @@
 
   // ---------- 心率 ----------
   function renderHeartRate(on) {
-    const s = state, x = s.extra, alert = on && (s.flags & 0x40);
-    $('hrAlert').hidden = !alert;
+    const s = state, x = s.extra, FV = window.FV;
     $('hrAlertTitle').textContent = t('hrAlertTitle', { bpm: x.bpm || '—' });
     $('hrAlertText').textContent = t('hrAlertText');
-    $('hrMuteBtn').hidden = !!(s.flags & 0x20);
-    $('hrAlert').classList.toggle('muted', !!(s.flags & 0x20));
+    FV.showAlert($('hrAlert'), $('hrMuteBtn'), FV.alertsOn().hr, FV.ack.hr);
 
     // 一直顯示在最上方的即時讀數旁；沒有讀值時在下方說明原因
     const st = !on ? null : !x.has || x.hrState === null ? 'old' : x.hrState;
@@ -175,7 +173,7 @@
     $('hrPeakVal').textContent = on && x.hrPeak ? t('hrPeakShort', { bpm: x.hrPeak }) : '';
     $('hrIcon').classList.toggle('beat', live);
     if (live) $('hrIcon').style.setProperty('--hr-period', (60 / x.bpm).toFixed(2) + 's');
-    $('hrNow').parentElement.classList.toggle('alert', live && x.bpm >= s.set.hrHigh);
+    $('hrNow').closest('.pulse').classList.toggle('alert-hr', live && x.bpm >= s.set.hrHigh);
     const why = { old: 'hrOldFw', 0: 'hrNoSensor', 1: 'hrNoContact', 2: 'hrMeasuring' }[st]
       || (live && (x.flags & 0x80) ? 'hrBoosting' : null);
     $('hrNote').hidden = !why;
