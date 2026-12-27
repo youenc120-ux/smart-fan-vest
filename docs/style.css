@@ -33,7 +33,7 @@ h2 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; }
 .bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: calc(8px + env(safe-area-inset-top)) 20px 8px; }
 .bar-inner { max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 700; }
-.brand svg { width: 26px; height: 26px; }
+.brand svg { width: 32px; height: 32px; }
 .lang { margin-left: auto; min-height: 44px; min-width: 44px; padding: 0 8px; background: transparent; font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
 .link { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; }
 .link-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: transparent; }
