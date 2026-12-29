@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>風扇背心控制</title>
 <meta name="description" content="用手機藍牙控制溫控風扇背心：即時溫濕度、體感溫度、分區風速、電源與中暑警示。">
-<meta name="theme-color" content="#050506">
+<meta name="theme-color" content="#ebe9e4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&family=Noto+Sans+TC:wght@200;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <header class="bar">
   <div class="bar-inner">
     <h1 class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2.8Q16 7.6 21 2.8L26 4.8Q26.4 11 29.5 13.8V28.4Q16 31 2.5 28.4V13.8Q5.6 11 6 4.8Z" fill="currentColor" stroke="none" stroke-linejoin="round"/><circle cx="16" cy="19" r="7.6" fill="#050506"/><path transform="rotate(0 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(120 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(240 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2.8Q16 7.6 21 2.8L26 4.8Q26.4 11 29.5 13.8V28.4Q16 31 2.5 28.4V13.8Q5.6 11 6 4.8Z" fill="currentColor" stroke="none" stroke-linejoin="round"/><circle cx="16" cy="19" r="7.6" fill="var(--bg)"/><path transform="rotate(0 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(120 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(240 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/></svg>
       <span data-i18n="brand">風扇背心</span>
     </h1>
     <button class="lang" id="langBtn" type="button" data-i18n="langBtn" data-i18n-aria="langLabel">EN</button>
@@ -79,38 +79,43 @@
   </div>
 
   <div class="view" id="view-home" data-view="home" role="tabpanel" aria-labelledby="tab-home">
-    <section class="now" data-i18n-aria="readings" aria-label="即時讀數">
-      <p class="big"><span id="temp">—</span><span class="unit">°</span></p>
-      <div class="pulse"><svg class="hr-icon" id="hrIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg><b id="hrNow">—</b><span data-i18n="hrTitle">心率</span></div>
-      <p class="say" id="say"></p>
-      <dl class="facts" id="facts">
-        <div><dt data-i18n="feelsShort">體感</dt><dd><span id="feels">—</span>°</dd></div>
-        <div><dt data-i18n="humidity">濕度</dt><dd><span id="hum">—</span>%</dd></div>
-        <div><dt data-i18n="teamBattery">電量</dt><dd id="homeBatt">—</dd></div>
-      </dl>
-      <p class="slider-note" id="hrNote" hidden></p>
-    </section>
+    <div class="first">
+      <section class="now" data-i18n-aria="readings" aria-label="即時讀數">
+        <div class="pulse"><svg class="hr-icon" id="hrIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg><b id="hrNow">—</b><span data-i18n="hrTitle">心率</span></div>
+        <div class="heat"><b><span id="feels">—</span>°</b><span data-i18n="feelsShort">體感</span></div>
+        <p class="say" id="say"></p>
+        <dl class="facts" id="facts">
+          <div><dt data-i18n="airTemp">氣溫</dt><dd><span id="temp">—</span>°</dd></div>
+          <div><dt data-i18n="humidity">濕度</dt><dd><span id="hum">—</span>%</dd></div>
+          <div><dt data-i18n="teamBattery">電量</dt><dd id="homeBatt">—</dd></div>
+        </dl>
+        <p class="slider-note" id="hrNote" hidden></p>
+      </section>
 
-    <div class="winds" id="winds">
-      <div class="wind" data-wind="upper">
-        <input type="range" id="sliderUpper" min="0" max="100" step="5" value="50" disabled data-i18n-aria="upperSpeed" aria-label="上方風速">
-        <span class="zone" aria-hidden="true" data-i18n="upperZone">上方</span>
-        <strong aria-hidden="true"><b id="pctUpper">—</b><small>%</small></strong>
-        <div class="nudges" aria-hidden="true"><span class="nudge" data-by="-10"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="nudge" data-by="10"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></span></div>
-        <i class="level" aria-hidden="true"></i>
+      <div class="winds" id="winds" data-pick="both">
+        <div class="wind" data-wind="upper">
+          <input type="range" id="sliderUpper" min="0" max="100" step="5" value="50" disabled data-i18n-aria="upperSpeed" aria-label="上方風速">
+          <p class="tag" aria-hidden="true"><span data-i18n="upperZone">上方</span><b id="pctUpper">—</b><small>%</small></p>
+        </div>
+        <div class="wind" data-wind="lower">
+          <input type="range" id="sliderLower" min="0" max="100" step="5" value="50" disabled data-i18n-aria="lowerSpeed" aria-label="下方風速">
+          <p class="tag" aria-hidden="true"><span data-i18n="lowerZone">下方</span><b id="pctLower">—</b><small>%</small></p>
+        </div>
       </div>
-      <div class="wind" data-wind="lower">
-        <input type="range" id="sliderLower" min="0" max="100" step="5" value="50" disabled data-i18n-aria="lowerSpeed" aria-label="下方風速">
-        <span class="zone" aria-hidden="true" data-i18n="lowerZone">下方</span>
-        <strong aria-hidden="true"><b id="pctLower">—</b><small>%</small></strong>
-        <div class="nudges" aria-hidden="true"><span class="nudge" data-by="-10"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="nudge" data-by="10"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></span></div>
-        <i class="level" aria-hidden="true"></i>
-      </div>
-    </div>
 
-    <div class="segmented" role="group" data-i18n-aria="controlTitle" aria-label="控制模式">
-      <button type="button" id="modeAuto" aria-pressed="true" disabled data-i18n="modeAuto">自動</button>
-      <button type="button" id="modeManual" aria-pressed="false" disabled data-i18n="modeManual">手動</button>
+      <div class="dock">
+        <div class="picks" id="picks" role="group" data-i18n-aria="pickLabel" aria-label="要調整哪一區">
+          <button type="button" data-pick="upper" data-i18n="upperZone">上方</button>
+          <button type="button" data-pick="both" data-i18n="bothZone">一起</button>
+          <button type="button" data-pick="lower" data-i18n="lowerZone">下方</button>
+        </div>
+        <div class="dial">
+          <button type="button" class="step" data-by="-10" data-i18n-aria="stepDown" aria-label="風速減 10"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <div class="rail" id="rail" aria-hidden="true"></div>
+          <button type="button" class="step" data-by="10" data-i18n-aria="stepUp" aria-label="風速加 10"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+        </div>
+        <button type="button" class="auto" id="modeAuto" role="switch" aria-checked="true" disabled><span><b data-i18n="modeAuto">自動</b><small id="autoNote"></small></span><i></i></button>
+      </div>
     </div>
     <p class="slider-note" id="hint"></p>
 
@@ -245,12 +250,12 @@
     <button type="button" role="tab" id="tab-settings" data-tab="settings" aria-controls="view-settings" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><span data-i18n="navSettings">設定</span></button>
 </nav>
 
-<script src="i18n.js?v=22"></script>
-<script src="motion.js?v=22"></script>
-<script src="fans.js?v=22"></script>
-<script src="ui.js?v=22"></script>
-<script src="app.js?v=22"></script>
-<script src="features.js?v=22"></script>
-<script src="nav.js?v=22"></script>
+<script src="i18n.js?v=23"></script>
+<script src="motion.js?v=23"></script>
+<script src="vest.js?v=23"></script>
+<script src="ui.js?v=23"></script>
+<script src="app.js?v=23"></script>
+<script src="features.js?v=23"></script>
+<script src="nav.js?v=23"></script>
 </body>
 </html>

@@ -366,8 +366,13 @@
   // ---------- 事件 ----------
   ui.connectBtn.addEventListener('click', connect);
   ui.disconnectBtn.addEventListener('click', disconnect);
-  ui.modeAuto.addEventListener('click', () => { state.auto = true; stage.gust(); render(); M.reply(sendControl(), t('fbAuto')); });
-  ui.modeManual.addEventListener('click', () => { state.auto = false; render(); M.reply(sendControl(), t('fbManual')); });
+  ui.modeAuto.addEventListener('click', () => {
+    if (state.auto) { state.manualUpper = state.upper || 0; state.manualLower = state.lower || 0; }  // 關掉自動時維持現在的風量
+    state.auto = !state.auto;
+    if (state.auto) stage.gust();
+    render();
+    M.reply(sendControl(), t(state.auto ? 'fbAuto' : 'fbManual'));
+  });
   document.getElementById('hrMuteBtn').addEventListener('click', () => ui.muteBtn.click());
   ui.muteBtn.addEventListener('click', () => {
     window.FVMotion.swap(() => {  // 整頁紅色縮成一條
@@ -378,11 +383,10 @@
     M.reply(sendControl(), t('fbMuted'));
   });
 
-  // ---------- 調風量：在滑桿上左右拖動、點兩端的加減，或用鍵盤與輔助工具操作隱藏的滑桿 ----------
+  // ---------- 調風量：在背心上或底部滑桿左右拖動、按加減，或用鍵盤與輔助工具操作隱藏的滑桿 ----------
   const KEY = { upper: 'manualUpper', lower: 'manualLower' };
-  const $id = id => document.getElementById(id);
   let sendTimer = null, adjustNo = 0, touch = null;
-  const windOf = zone => ui.winds.querySelector(`[data-wind="${zone}"]`);
+  const picked = () => (state.pick === 'both' ? ['upper', 'lower'] : [state.pick]);
   const shown = zone => (state.dragging ? state[KEY[zone]] : state[zone]) || 0;
   function beginAdjust() {
     adjustNo += 1;
@@ -400,22 +404,22 @@
       state[KEY[zone]] = v;
       clearTimeout(sendTimer);
       sendTimer = setTimeout(sendControl, 120);  // 拖曳時節流，避免塞爆藍牙
-      if (touch && touch.moved) {
-        if (v === 0 || v === 100) M.limit(windOf(zone), v ? 1 : -1); else M.buzz('tick');
-      }
+      if (touch && touch.moved) { if (v === 0 || v === 100) M.limit(ui.rail, v ? 1 : -1); else M.buzz('tick'); }
     }
     render();
   }
   // 調完後說明結果；若被上限壓低，直接講清楚實際會轉多少
-  function resultText(zone) {
-    const v = state[KEY[zone]], name = t(zone + 'Zone');
-    const cap = Math.min(state.set.maxPct, state.flags & FLAG.LOW_BATT ? state.cfg.lowCap : 100);
-    return !v ? t('fbStopped', { zone: name }) : v > cap ? t('fbCapped', { zone: name, cap }) : t('fbSet', { zone: name, pct: v });
+  function resultText(zones) {
+    const cap = Math.min(state.set.maxPct, state.flags & FLAG.LOW_BATT ? state.cfg.lowCap : 100), v = zones.map(z => state[KEY[z]]);
+    const name = t((zones.length > 1 ? 'both' : zones[0]) + 'Zone'), top = Math.max(...v);
+    if (!top) return t('fbStopped', { zone: name });
+    if (top > cap) return t('fbCapped', { zone: name, cap });
+    return v.length > 1 && v[0] !== v[1] ? t('fbSetBoth', { upper: v[0], lower: v[1] }) : t('fbSet', { zone: name, pct: top });
   }
-  async function endAdjust(zone) {
+  async function endAdjust(zones) {
     const no = adjustNo;
     clearTimeout(sendTimer);
-    const ok = await M.reply(sendControl(), resultText(zone));
+    const ok = await M.reply(sendControl(), resultText(zones));
     if (no !== adjustNo) return;  // 又開始調了，由下一次收尾
     if (ok && !demo) { state.upper = state.manualUpper; state.lower = state.manualLower; }  // 下一次回報前先顯示選的值
     state.dragging = false;
@@ -428,48 +432,51 @@
       // 鍵盤一次 5%：從停止往上直接到最低轉速，從最低往下直接停
       setZone(zone, up && Number(slider.value) < state.cfg.dmin ? state.cfg.dmin : Number(slider.value) < state.cfg.dmin ? 0 : Number(slider.value));
     });
-    slider.addEventListener('change', () => endAdjust(zone));
+    slider.addEventListener('change', () => endAdjust([zone]));
   }
   const { stage } = window.FV;
-  for (const el of ui.winds.querySelectorAll('.wind')) {
-    const zone = el.dataset.wind;
+  function pick(zone) { state.pick = zone; stage.select(zone === 'both' ? null : zone); render(); }
+  for (const b of ui.picks.children) b.addEventListener('click', () => pick(b.dataset.pick));
+
+  // 左右拖動：在背心上拖是調那一區，在底部滑桿拖是調選取的那一區或兩區（兩區會保持差距）
+  function draggable(el, zone) {
     el.addEventListener('pointerdown', e => {
       if (state.link !== 'connected' || touch || !e.isPrimary || e.button) return;
-      touch = { id: e.pointerId, x: e.clientX, from: shown(zone), range: el.clientWidth, nudge: e.target.closest('.nudge'), moved: false };
+      const zones = zone ? [zone] : picked();
+      touch = { id: e.pointerId, x: e.clientX, zones, from: zones.map(shown), moved: false };
       el.setPointerCapture(e.pointerId);
-      stage.press(zone);
       M.buzz('press');
     });
     el.addEventListener('pointermove', e => {
       if (!touch || e.pointerId !== touch.id) return;
       const dx = e.clientX - touch.x;
-      stage.press(zone);
       if (!touch.moved && Math.abs(dx) < 8) return;
-      if (!touch.moved) { touch.moved = true; el.classList.add('held'); stage.select(zone); beginAdjust(); }
-      setZone(zone, touch.from + dx / touch.range * 100);
+      if (!touch.moved) { touch.moved = true; el.classList.add('held'); stage.hold(true); if (zone && state.pick !== zone) pick(zone); beginAdjust(); }
+      touch.zones.forEach((z, i) => setZone(z, touch.from[i] + dx / el.clientWidth * 100));
     });
     const release = e => {
       if (!touch || e.pointerId !== touch.id) return;
-      const { moved, nudge, from } = touch;
+      const { moved, zones } = touch;
       touch = null;
       el.classList.remove('held');
-      stage.select(null);
-      stage.lift();
-      if (moved) { endAdjust(zone); return; }
-      if (e.type !== 'pointerup') return;
-      if (!nudge) {  // 只碰一下：量條動一下，提示可以怎麼操作
-        el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint');
-        M.tell('info', t('fbHow'));
-        return;
-      }
-      const by = Number(nudge.dataset.by), dmin = state.cfg.dmin;
-      beginAdjust();
-      setZone(zone, by > 0 && from < dmin ? dmin : by < 0 && from <= dmin ? 0 : from + by);
-      if (from === state[KEY[zone]]) M.limit(el, by > 0 ? 1 : -1);  // 已經到頂或到底
-      endAdjust(zone);
+      stage.hold(false);
+      if (moved) endAdjust(zones);
+      else if (zone && e.type === 'pointerup') pick(state.pick === zone ? 'both' : zone);  // 點一下背心：只調這一區，再點一次恢復兩區一起
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
+  }
+  for (const el of ui.winds.querySelectorAll('.wind')) draggable(el, el.dataset.wind);
+  draggable(ui.rail);
+  for (const b of document.querySelectorAll('.step')) {
+    b.addEventListener('click', () => {
+      if (state.link !== 'connected') return;
+      const by = Number(b.dataset.by), dmin = state.cfg.dmin, zones = picked(), from = zones.map(shown);
+      beginAdjust();
+      zones.forEach((z, i) => setZone(z, by > 0 && from[i] < dmin ? dmin : by < 0 && from[i] <= dmin ? 0 : from[i] + by));
+      if (zones.every((z, i) => state[KEY[z]] === from[i])) M.limit(ui.rail, by > 0 ? 1 : -1);  // 已經到頂或到底
+      endAdjust(zones);
+    });
   }
   ui.setBoost.addEventListener('input', () => { ui.outBoost.textContent = ui.setBoost.value + '%'; sliderFill(ui.setBoost); });
   ui.settingsForm.addEventListener('submit', saveSettings);

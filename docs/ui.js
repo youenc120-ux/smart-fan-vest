@@ -5,7 +5,7 @@ window.FV = (() => {
   const ids = ['langBtn', 'link', 'linkText', 'connectPanel', 'connectText', 'connectBtn', 'connectBtnText', 'unsupported',
     'connectError', 'connectErrorText', 'heatAlert', 'heatAlertTitle', 'heatAlertText', 'muteBtn', 'temp',
     'say', 'ecg', 'winds', 'facts', 'homeBatt', 'miniTemp', 'miniHr', 'pageTitle', 'pctUpper', 'pctLower', 'hum', 'feels', 'sensorError', 'sensorErrorText', 'hint',
-    'modeAuto', 'modeManual', 'sliderUpper', 'sliderLower',
+    'modeAuto', 'autoNote', 'rail', 'picks', 'sliderUpper', 'sliderLower',
     'battPct', 'battFill', 'amps', 'volts', 'watts', 'usage', 'powerGrid', 'powerNote', 'overcurrent',
     'overcurrentText', 'fanLow', 'fanLowText', 'lowBatt', 'lowBattText', 'historyChart', 'hrChart', 'historyNote',
     'chart', 'curveSub', 'settingsForm', 'setT0', 'setT1', 'setT2', 'setHeat', 'setBoost', 'outBoost',
@@ -29,12 +29,13 @@ window.FV = (() => {
       fw: '', learnShift: 0, learnCount: 0, hrState: null, bpm: 0, hrPeak: 0 },
     deviceName: '',
     dragging: false,
+    pick: 'both',  // 底部滑桿調哪一區：upper | both | lower
     history: [],  // 最近 10 分鐘：{ t, temp, feels, pct }
     log: [],      // 連線後的完整紀錄（匯出 CSV 用，最多 2 小時）
   };
   const { roll } = window.FVMotion;
-  // 首頁的兩顆風扇
-  const stage = window.Fans({ winds: ui.winds, hero: $('hero') });
+  // 首頁的背心
+  const stage = window.Vest({ winds: ui.winds, hero: $('hero') });
   new ResizeObserver(e => document.documentElement.style.setProperty('--notes', (e[0].contentRect.height ? e[0].contentRect.height + 14 : 0) + 'px')).observe($('notices'));
   const beat = window.FVMotion.heartbeat(ui.ecg);
   const hooks = [];  // features.js 的額外繪製
@@ -238,24 +239,27 @@ window.FV = (() => {
     const pct = on ? Math.max(zonePct('upper'), zonePct('lower')) : 0;
     root.style.setProperty('--tc', lv.color);
     root.dataset.level = lv.id;
-    roll(ui.temp, on && s.temp !== null ? fmt1(s.temp) : '—');
+    roll(ui.feels, on && s.feels !== null ? fmt1(s.feels) : '—');
+    ui.temp.textContent = on && s.temp !== null ? fmt1(s.temp) : '—';
     const say = sayText(on, pct);
     if (ui.say.textContent !== say) {  // 狀況改變時重播淡入
       ui.say.textContent = say;
       ui.say.classList.remove('fresh'); void ui.say.offsetWidth; ui.say.classList.add('fresh');
     }
-    // 側燈顏色：從「開始送風」到「中暑警示」由冷轉紅
+    // 底色：從「開始送風」到「中暑警示」由灰白轉暖
     stage.set({ on, upper: on ? zonePct('upper') : 0, lower: on ? zonePct('lower') : 0,
-      heat: on && ctrlTemp() !== null ? (ctrlTemp() - s.set.t1 + 2) / Math.max(4, s.set.heat - s.set.t1 + 2) : 0, bpm: on && s.extra.hrState === 3 ? s.extra.bpm : 0 });
+      heat: on && ctrlTemp() !== null ? (ctrlTemp() - s.set.t1) / Math.max(4, s.set.heat - s.set.t1) : 0 });
     beat(on && s.extra.hrState === 3 ? s.extra.bpm : 0);
     ui.pctUpper.textContent = on && s.upper !== null ? zonePct('upper') : '—';
     ui.pctLower.textContent = on && s.lower !== null ? zonePct('lower') : '—';
-    for (const el of ui.winds.querySelectorAll('.wind')) el.style.setProperty('--v', on ? zonePct(el.dataset.wind) / 100 : 0);
+    const picked = s.pick === 'both' ? ['upper', 'lower'] : [s.pick];
+    ui.rail.style.setProperty('--v', on ? picked.reduce((a, z) => a + zonePct(z), 0) / picked.length : 0);
+    ui.winds.dataset.pick = ui.picks.dataset.pick = s.pick;
+    for (const b of ui.picks.children) b.setAttribute('aria-pressed', b.dataset.pick === s.pick);
     ui.miniTemp.textContent = on && s.temp !== null ? fmt1(s.temp) + '°' : '—';
     ui.miniHr.textContent = on && s.extra.hrState === 3 && s.extra.bpm ? s.extra.bpm : '—';
     ui.pageTitle.textContent = t(root.dataset.tab === 'settings' ? 'navSettings' : 'navLog');
     ui.hum.textContent = on && s.hum !== null ? s.hum : '—';
-    ui.feels.textContent = on && s.feels !== null ? fmt1(s.feels) : '—';
     ui.homeBatt.textContent = on && s.batt !== null && !(f & FLAG.POWER_MISSING) ? s.batt + '%' : '—';
     ui.sensorError.hidden = !(on && s.temp === null);
     ui.sensorErrorText.textContent = t('sensorError', { fail: s.cfg.fail });
@@ -271,12 +275,12 @@ window.FV = (() => {
     ui.heatAlertText.textContent = t(strain ? 'strainText' : 'heatText');
     showAlert(ui.heatAlert, ui.muteBtn, alertsOn().heat, ack.heat);
     const urgent = (alertsOn().heat && !ack.heat) || (alertsOn().hr && !ack.hr);
-    document.querySelector('meta[name="theme-color"]').content = urgent ? '#b3201c' : '#050506';
+    document.querySelector('meta[name="theme-color"]').content = urgent ? '#b3201c' : '#ebe9e4';
 
     // 控制
-    ui.modeAuto.disabled = ui.modeManual.disabled = !on;
-    ui.modeAuto.setAttribute('aria-pressed', s.auto);
-    ui.modeManual.setAttribute('aria-pressed', !s.auto);
+    ui.modeAuto.disabled = !on;
+    ui.modeAuto.setAttribute('aria-checked', s.auto);
+    ui.autoNote.textContent = t(s.auto ? 'autoOn' : 'autoOff', { basis: t(s.set.useFeels ? 'axisFeels' : 'axisTemp') });
     for (const [slider, z] of [[ui.sliderUpper, 'upper'], [ui.sliderLower, 'lower']]) {
       slider.disabled = !on;
       slider.value = zonePct(z);

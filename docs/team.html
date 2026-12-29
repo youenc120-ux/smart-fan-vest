@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>團隊模式</title>
 <meta name="description" content="用一台手機同時監看多件風扇背心的體感溫度與中暑風險。">
-<meta name="theme-color" content="#050506">
+<meta name="theme-color" content="#ebe9e4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&family=Noto+Sans+TC:wght@200;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 <style>
   main > .panel:first-child { border-top: 0; padding-top: 10px; }
   .team-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .member { display: grid; gap: 14px; }
   .member[data-risk="3"], .member[data-risk="2"] { border: 0; border-radius: 18px; padding: 18px; }
   .member[data-risk="3"] { background: var(--alarm); color: #fff; }
-  .member[data-risk="2"] { background: #ffd257; color: #2a2003; }
+  .member[data-risk="2"] { background: #f6c14b; color: #2a2003; }
   .member-head { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
   .member-head h2 { flex: 1 1 100%; overflow-wrap: anywhere; }
   .member-head button { min-height: 44px; padding: 0 6px; background: transparent; font-size: 16px; font-weight: 600; }
@@ -37,7 +37,7 @@
 <header class="bar">
   <div class="bar-inner">
     <h1 class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2.8Q16 7.6 21 2.8L26 4.8Q26.4 11 29.5 13.8V28.4Q16 31 2.5 28.4V13.8Q5.6 11 6 4.8Z" fill="currentColor" stroke="none" stroke-linejoin="round"/><circle cx="16" cy="19" r="7.6" fill="#050506"/><path transform="rotate(0 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(120 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(240 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2.8Q16 7.6 21 2.8L26 4.8Q26.4 11 29.5 13.8V28.4Q16 31 2.5 28.4V13.8Q5.6 11 6 4.8Z" fill="currentColor" stroke="none" stroke-linejoin="round"/><circle cx="16" cy="19" r="7.6" fill="var(--bg)"/><path transform="rotate(0 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(120 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/><path transform="rotate(240 16 19)" d="M16 17.6C18.6 16.4 19.6 13.6 17.6 12.4C14.8 12 13.8 15.4 16 17.6Z" fill="currentColor"/></svg>
       <span data-i18n="teamTitle">團隊模式</span>
     </h1>
     <button class="lang" id="langBtn" type="button" data-i18n="langBtn" data-i18n-aria="langLabel">EN</button>
@@ -65,7 +65,7 @@
   <p class="foot" id="foot"></p>
 </main>
 
-<script src="i18n.js?v=22"></script>
-<script src="team.js?v=22"></script>
+<script src="i18n.js?v=23"></script>
+<script src="team.js?v=23"></script>
 </body>
 </html>
